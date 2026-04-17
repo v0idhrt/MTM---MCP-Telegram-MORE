@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+.DS_Store
+*.log
+.env
+.env.local
+bun.lockb
+coverage/
+.vite/
+.turbo/
+.superpowers/
+~/.mcp-tg/
