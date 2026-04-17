@@ -1,0 +1,15 @@
+{
+  "name": "@mcp-tg/mcp-server",
+  "version": "0.0.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@mcp-tg/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^0.5.0"
+  }
+}
