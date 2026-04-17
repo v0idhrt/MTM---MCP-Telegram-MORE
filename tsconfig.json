@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "types": ["bun"],
+    "paths": {
+      "@mcp-tg/shared": ["./packages/shared/src/index.ts"],
+      "@mcp-tg/shared/*": ["./packages/shared/src/*"]
+    }
+  }
+}

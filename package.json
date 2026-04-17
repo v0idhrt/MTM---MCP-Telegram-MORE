@@ -1,0 +1,15 @@
+{
+  "name": "mcp-telegram",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "type": "module",
+  "scripts": {
+    "daemon": "bun run packages/daemon/src/index.ts",
+    "test": "bun test",
+    "typecheck": "bun run --filter '*' typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "@types/bun": "latest"
+  }
+}
