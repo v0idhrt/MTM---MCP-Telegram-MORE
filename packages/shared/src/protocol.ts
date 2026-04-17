@@ -1,0 +1,106 @@
+import type { StatusEventInput, StatusEventRecord } from "./status";
+
+// ============================================================================
+//  MCP-server ↔ daemon WebSocket
+// ============================================================================
+
+export interface McpHelloPayload {
+  workspace_slug: string;
+  session_token: string;
+  project_path: string;
+  name_hint: string;          // basename для UX
+  version: string;            // plugin version
+}
+
+// server → daemon
+export type McpToDaemonMsg =
+  | { type: "hello"; payload: McpHelloPayload }
+  | { type: "status"; payload: StatusEventInput }
+  | { type: "reply"; payload: ReplyRequest; request_id: string }
+  | { type: "edit_message"; payload: EditMessageRequest; request_id: string }
+  | { type: "react"; payload: ReactRequest; request_id: string }
+  | { type: "download_attachment"; payload: DownloadRequest; request_id: string };
+
+// daemon → server
+export type DaemonToMcpMsg =
+  | { type: "hello_ack"; workspace_id: string }
+  | { type: "inbound"; payload: InboundMessage }
+  | { type: "tool_result"; request_id: string; ok: true; data: unknown }
+  | { type: "tool_result"; request_id: string; ok: false; error: string }
+  | { type: "shutdown"; reason: string };
+
+export interface ReplyRequest {
+  chat_id: string;
+  text: string;
+  reply_to?: number;
+  files?: string[];           // absolute paths
+  agent?: string;
+}
+export interface ReplyResult {
+  message_ids: number[];
+}
+
+export interface EditMessageRequest {
+  chat_id: string;
+  message_id: number;
+  text: string;
+  agent?: string;
+}
+
+export interface ReactRequest {
+  chat_id: string;
+  message_id: number;
+  emoji: string;
+  agent?: string;
+}
+
+export interface DownloadRequest {
+  file_id: string;
+}
+export interface DownloadResult {
+  path: string;                // local absolute path
+  mime_type?: string;
+  size_bytes?: number;
+}
+
+export interface InboundMessage {
+  chat_id: string;
+  message_id: number;
+  user_id: number;
+  username?: string;
+  text?: string;
+  ts: number;
+  image_path?: string;         // если photo уже скачана
+  attachment_file_id?: string; // для download_attachment
+  reply_to?: number;
+}
+
+// ============================================================================
+//  MiniApp ↔ daemon HTTP + WS
+// ============================================================================
+
+export interface AuthResponse {
+  token: string;               // JWT
+  expires_at: number;          // epoch ms
+  user: { id: number; username?: string; role: "owner" | "user" };
+}
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  project_path: string;
+  online: boolean;
+  last_seen_at: number;
+  is_default: boolean;
+}
+
+export interface WorkspaceStatusResponse {
+  workspace: WorkspaceSummary;
+  events: StatusEventRecord[];  // последние N, default 100
+}
+
+// WS messages daemon → miniapp
+export type DaemonToMiniMsg =
+  | { type: "status_event"; workspace_id: string; event: StatusEventRecord }
+  | { type: "workspace_update"; workspace: WorkspaceSummary }
+  | { type: "tunnel_url_changed"; url: string };
