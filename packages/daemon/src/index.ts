@@ -13,6 +13,7 @@ import { JwtService } from "./auth/jwt";
 import { WsHub } from "./ws/hub";
 import { wsHandlers, type WsCtx, type ToolCallMsg } from "./ws/routes";
 import { buildHttpApp } from "./http/server";
+import { loadOrCreateAdminToken } from "./http/admin-token";
 import { InboundRouter } from "./bot/router";
 import { TgBot } from "./bot/bot";
 import { PairingService } from "./pairing";
@@ -47,11 +48,16 @@ const router = new InboundRouter({
 const bot = new TgBot({ botToken: env.botToken, router, messages });
 
 const miniappDir = resolve(import.meta.dir, "../../miniapp/dist");
+const adminToken = loadOrCreateAdminToken(env.dataDir);
 const httpApp = buildHttpApp({
   db,
   jwt,
   botToken: env.botToken,
   miniappDir,
+  pairing,
+  allow,
+  cfg,
+  adminToken,
 });
 
 const tunnel = makeTunnel({

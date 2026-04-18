@@ -33,6 +33,24 @@ bun run --cwd packages/daemon start
 # 6. Open MiniApp from the bot menu.
 ```
 
+## Access management
+
+The `/mcp-telegram:access` slash command manages pairing, the allowlist, and
+policy. It talks to the running daemon over `127.0.0.1:17080/admin/*` using
+a bearer token at `~/.mcp-tg/admin.token` (auto-generated on first boot,
+mode 0600).
+
+```bash
+/mcp-telegram:access pair <CODE>          # redeem a 6-char code from the bot
+/mcp-telegram:access list                 # show allowlist
+/mcp-telegram:access remove <userId>      # drop a user
+/mcp-telegram:access policy               # show current policy
+/mcp-telegram:access policy allowlist     # set pairing|allowlist|open
+```
+
+Pair codes live only in the daemon's memory — if the daemon restarts, DM the
+bot again for a fresh code.
+
 ## Architecture
 
 See `docs/superpowers/specs/2026-04-17-mcp-telegram-design.md`.

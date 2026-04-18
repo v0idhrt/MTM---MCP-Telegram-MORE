@@ -6,12 +6,15 @@ import { StatusEventsRepo } from "../src/db/status-events";
 import { AllowlistRepo } from "../src/db/allowlist";
 import { ConfigRepo } from "../src/db/config";
 import { JwtService } from "../src/auth/jwt";
+import { PairingService } from "../src/pairing";
 import { buildHttpApp } from "../src/http/server";
 
 async function setup() {
   const db = new Database(":memory:");
   runMigrations(db);
-  new AllowlistRepo(db).add({ userId: 1, role: "owner" });
+  const allow = new AllowlistRepo(db);
+  const cfg = new ConfigRepo(db);
+  allow.add({ userId: 1, role: "owner" });
   new WorkspacesRepo(db).upsertOnConnect({
     id: "ws-1",
     name: "a",
@@ -23,10 +26,20 @@ async function setup() {
     phase: "start",
     title: "hello",
   });
-  new ConfigRepo(db).set("default_workspace", "ws-1");
+  cfg.set("default_workspace", "ws-1");
   const jwt = new JwtService("secret-32-bytes-xxxxxxxxxxxxxxxxx");
   const token = await jwt.sign({ user_id: 1, role: "owner" });
-  const app = buildHttpApp({ db, jwt, botToken: "1:tok", miniappDir: "/tmp" });
+  const pairing = new PairingService(allow, cfg);
+  const app = buildHttpApp({
+    db,
+    jwt,
+    botToken: "1:tok",
+    miniappDir: "/tmp",
+    pairing,
+    allow,
+    cfg,
+    adminToken: "test-admin",
+  });
   return { app, token };
 }
 

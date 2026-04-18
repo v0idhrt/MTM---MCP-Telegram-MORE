@@ -4,6 +4,8 @@ import { Database } from "bun:sqlite";
 import { runMigrations } from "../src/db/migrations";
 import { AllowlistRepo } from "../src/db/allowlist";
 import { JwtService } from "../src/auth/jwt";
+import { ConfigRepo } from "../src/db/config";
+import { PairingService } from "../src/pairing";
 import { buildHttpApp } from "../src/http/server";
 
 const TOKEN = "1:testtoken";
@@ -22,7 +24,18 @@ test("POST /api/auth returns JWT for allowlisted user", async () => {
   const allow = new AllowlistRepo(db);
   allow.add({ userId: 42, username: "foo", role: "owner" });
   const jwt = new JwtService("secret-32-bytes-xxxxxxxxxxxxxxxxx");
-  const app = buildHttpApp({ db, jwt, botToken: TOKEN, miniappDir: "/tmp" });
+  const cfg = new ConfigRepo(db);
+  const pairing = new PairingService(allow, cfg);
+  const app = buildHttpApp({
+    db,
+    jwt,
+    botToken: TOKEN,
+    miniappDir: "/tmp",
+    pairing,
+    allow,
+    cfg,
+    adminToken: "test-admin",
+  });
 
   const initData = signed({
     user: JSON.stringify({ id: 42, username: "foo" }),
@@ -43,7 +56,19 @@ test("POST /api/auth 403 for non-allowlisted user", async () => {
   const db = new Database(":memory:");
   runMigrations(db);
   const jwt = new JwtService("secret-32-bytes-xxxxxxxxxxxxxxxxx");
-  const app = buildHttpApp({ db, jwt, botToken: TOKEN, miniappDir: "/tmp" });
+  const allow = new AllowlistRepo(db);
+  const cfg = new ConfigRepo(db);
+  const pairing = new PairingService(allow, cfg);
+  const app = buildHttpApp({
+    db,
+    jwt,
+    botToken: TOKEN,
+    miniappDir: "/tmp",
+    pairing,
+    allow,
+    cfg,
+    adminToken: "test-admin",
+  });
 
   const initData = signed({
     user: JSON.stringify({ id: 99 }),
