@@ -1,4 +1,5 @@
 import type { StatusEventInput, StatusEventRecord } from "./status";
+import type { ChatWsEvent } from "./chat";
 
 // ============================================================================
 //  MCP-server ↔ daemon WebSocket
@@ -19,7 +20,9 @@ export type McpToDaemonMsg =
   | { type: "reply"; payload: ReplyRequest; request_id: string }
   | { type: "edit_message"; payload: EditMessageRequest; request_id: string }
   | { type: "react"; payload: ReactRequest; request_id: string }
-  | { type: "download_attachment"; payload: DownloadRequest; request_id: string };
+  | { type: "download_attachment"; payload: DownloadRequest; request_id: string }
+  | { type: "screenshot"; payload: ScreenshotRequest; request_id: string }
+  | { type: "list_monitors"; payload: ListMonitorsRequest; request_id: string };
 
 // daemon → server
 export type DaemonToMcpMsg =
@@ -63,6 +66,30 @@ export interface DownloadResult {
   size_bytes?: number;
 }
 
+export interface ScreenshotRequest {
+  agent?: string;
+  monitor?: string;            // opaque id from list_monitors; omit = capture all monitors combined
+}
+export interface ScreenshotResult {
+  path: string;                // local absolute PNG path
+  size_bytes: number;
+  platform: "linux" | "darwin" | "win32";
+}
+
+export interface ListMonitorsRequest {
+  agent?: string;
+}
+export interface Monitor {
+  id: string;                  // platform-native identifier; pass to screenshot.monitor
+  name: string;                // human-friendly label
+  width: number;
+  height: number;
+  primary: boolean;
+}
+export interface ListMonitorsResult {
+  monitors: Monitor[];
+}
+
 export interface InboundMessage {
   chat_id: string;
   message_id: number;
@@ -103,4 +130,5 @@ export interface WorkspaceStatusResponse {
 export type DaemonToMiniMsg =
   | { type: "status_event"; workspace_id: string; event: StatusEventRecord }
   | { type: "workspace_update"; workspace: WorkspaceSummary }
-  | { type: "tunnel_url_changed"; url: string };
+  | { type: "tunnel_url_changed"; url: string }
+  | ChatWsEvent;
