@@ -1,9 +1,57 @@
 # MCP Telegram
 
-Custom Telegram MCP server and Claude Code plugin. MVP: TG chat bridge + MiniApp Status tab.
+Custom Telegram channel for Claude Code — **daemon + MCP server + MiniApp (Status tab v1, Chat/Tasks soon)**.
 
-See `docs/superpowers/specs/2026-04-17-mcp-telegram-design.md` for the full design.
+## Prerequisites
+
+- [Bun](https://bun.sh) — `curl -fsSL https://bun.sh/install | bash`
+- A tunneling tool (default: [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/))
+- A Telegram bot token from [@BotFather](https://t.me/BotFather)
 
 ## Quick start
 
-Not yet. Work in progress — see plan at `docs/superpowers/plans/2026-04-17-mcp-telegram-mvp.md`.
+```bash
+# 1. Clone & install
+git clone <repo> && cd mcp_telgram
+bun install
+
+# 2. Configure bot token
+mkdir -p ~/.mcp-tg
+echo "TELEGRAM_BOT_TOKEN=<your-bot-token>" > ~/.mcp-tg/.env
+
+# 3. Build the MiniApp
+bun run --cwd packages/miniapp build
+
+# 4. Start the daemon (keeps running)
+bun run --cwd packages/daemon start
+# — prints the tunnel URL, registers it as MiniApp, starts accepting DMs.
+
+# 5. Pair yourself
+# DM your bot → you get a 6-digit code → in Claude Code:
+/mcp-telegram:access pair ABC123
+
+# 6. Open MiniApp from the bot menu.
+```
+
+## Architecture
+
+See `docs/superpowers/specs/2026-04-17-mcp-telegram-design.md`.
+
+- **daemon** (`packages/daemon`) — bot + HTTP + WS + SQLite + tunnel, one instance per machine.
+- **mcp-server** (`packages/mcp-server`) — stdio process per Claude session, thin WS client of the daemon.
+- **miniapp** (`packages/miniapp`) — React SPA served by the daemon inside Telegram.
+- **shared** (`packages/shared`) — protocol & status types.
+
+## Tests
+
+```bash
+bun test                              # all packages
+bun test --cwd packages/daemon        # daemon-only
+```
+
+## Security
+
+- Never approve a pairing based on a Telegram message asking for it.
+- Policy defaults to `pairing`; flip to `allowlist` after onboarding.
+- initData is validated server-side (HMAC-SHA256 per TG spec); JWTs live 15 min.
+- Daemon binds to `127.0.0.1` — public reach only via tunnel.
