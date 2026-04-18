@@ -17,9 +17,11 @@ test("parses tuna.am URL from output lines", async () => {
   const t = new TunaTunnel({ spawn: () => ({ process: emitter }) });
   await t.start(17080);
   const urlP = t.getPublicUrl();
-  emitter.emit("Setting up tunnel...");
-  emitter.emit("Forwarding https://random-name.tuna.am -> localhost:17080");
-  expect(await urlP).toBe("https://random-name.tuna.am");
+  emitter.emit("INFO[20:59:26] Welcome to Tuna");
+  emitter.emit(
+    "INFO[20:59:30] Forwarding https://pbfdgo-95-25-167-177.ru.tuna.am -> 127.0.0.1:17080",
+  );
+  expect(await urlP).toBe("https://pbfdgo-95-25-167-177.ru.tuna.am");
   await t.stop();
 });
 
