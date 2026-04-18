@@ -43,7 +43,14 @@ daemon.connect();
 
 const server = new Server(
   { name: "mcp-telegram", version: "0.0.1" },
-  { capabilities: { tools: {} } },
+  {
+    capabilities: {
+      tools: {},
+      experimental: {
+        "claude/channel": {},
+      },
+    },
+  },
 );
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
@@ -106,15 +113,27 @@ function computeSlug(p: string): string {
 }
 
 function emitChannelMessage(inbound: InboundMessage): void {
-  const envelope = {
-    source: "telegram",
+  const meta: Record<string, string> = {
     chat_id: inbound.chat_id,
-    message_id: inbound.message_id,
+    message_id: String(inbound.message_id),
     user: inbound.username ?? String(inbound.user_id),
-    ts: inbound.ts,
-    image_path: inbound.image_path,
-    attachment_file_id: inbound.attachment_file_id,
-    text: inbound.text,
+    user_id: String(inbound.user_id),
+    ts: new Date(inbound.ts * 1000).toISOString(),
   };
-  process.stderr.write("CHANNEL " + JSON.stringify(envelope) + "\n");
+  if (inbound.image_path) meta.image_path = inbound.image_path;
+  if (inbound.attachment_file_id) meta.attachment_file_id = inbound.attachment_file_id;
+
+  server
+    .notification({
+      method: "notifications/claude/channel",
+      params: {
+        content: inbound.text ?? "",
+        meta,
+      },
+    })
+    .catch((err: unknown) => {
+      process.stderr.write(
+        `mcp-telegram: failed to deliver inbound to Claude: ${String(err)}\n`,
+      );
+    });
 }
