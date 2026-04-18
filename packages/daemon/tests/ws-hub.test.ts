@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import type { DaemonToMcpMsg, DaemonToMiniMsg, StatusEventRecord } from "@mcp-tg/shared";
+import { describe, expect, it, test } from "bun:test";
+import type { ChatMessage, DaemonToMcpMsg, DaemonToMiniMsg, StatusEventRecord } from "@mcp-tg/shared";
 import { WsHub } from "../src/ws/hub";
 
 function makeEvent(workspaceId: string, id: number, title: string): StatusEventRecord {
@@ -61,4 +61,24 @@ test("new mcp registration evicts old one for same workspace", () => {
   });
   hub.registerMcp("ws-1", "new", () => {});
   expect(evicted).toEqual(["old"]);
+});
+
+describe("WsHub.broadcastChatEvent", () => {
+  it("delivers message.appended to subscribers of workspace only", () => {
+    const hub = new WsHub();
+    const got: unknown[] = [];
+    const other: unknown[] = [];
+    hub.addMiniappSubscriber("w1", (m) => got.push(m));
+    hub.addMiniappSubscriber("w2", (m) => other.push(m));
+    const msg: ChatMessage = {
+      id: 1, workspace_id: "w1", direction: "outbound",
+      text: "hi", agent: "main", ts: 1, source: "agent",
+      correlation_id: null, attachments: [],
+    };
+    hub.broadcastChatEvent("w1", {
+      type: "message.appended", workspace_id: "w1", kind: "message", message: msg,
+    });
+    expect(got.length).toBe(1);
+    expect(other.length).toBe(0);
+  });
 });

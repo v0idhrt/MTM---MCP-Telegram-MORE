@@ -1,4 +1,5 @@
 import type {
+  ChatWsEvent,
   DaemonToMcpMsg,
   DaemonToMiniMsg,
   InboundMessage,
@@ -17,16 +18,29 @@ interface McpEntry {
 export class WsHub {
   private mcp = new Map<string, McpEntry>();
   private mini = new Map<string, Set<MiniSend>>();
+  private onMcpChange?: () => void;
+
+  constructor(opts?: { onMcpChange?: () => void }) {
+    this.onMcpChange = opts?.onMcpChange;
+  }
+
+  mcpCount(): number {
+    return this.mcp.size;
+  }
 
   registerMcp(workspaceId: string, sessionToken: string, send: McpSend): void {
     const existing = this.mcp.get(workspaceId);
     if (existing) existing.send({ type: "shutdown", reason: "evicted by new session" });
     this.mcp.set(workspaceId, { token: sessionToken, send });
+    this.onMcpChange?.();
   }
 
   unregisterMcp(workspaceId: string, sessionToken: string): void {
     const e = this.mcp.get(workspaceId);
-    if (e && e.token === sessionToken) this.mcp.delete(workspaceId);
+    if (e && e.token === sessionToken) {
+      this.mcp.delete(workspaceId);
+      this.onMcpChange?.();
+    }
   }
 
   sendInboundToMcp(workspaceId: string, inbound: InboundMessage): boolean {
@@ -81,5 +95,19 @@ export class WsHub {
   broadcastTunnelUrl(url: string): void {
     const msg: DaemonToMiniMsg = { type: "tunnel_url_changed", url };
     for (const set of this.mini.values()) for (const s of set) s(msg);
+  }
+
+  broadcastChatEvent(workspaceId: string, event: ChatWsEvent): void {
+    const subs = this.mini.get(workspaceId);
+    if (!subs) return;
+    for (const s of subs) s(event as DaemonToMiniMsg);
+  }
+
+  broadcastApproval(workspaceId: string | null, event: ChatWsEvent): void {
+    if (workspaceId) {
+      this.broadcastChatEvent(workspaceId, event);
+      return;
+    }
+    for (const set of this.mini.values()) for (const s of set) s(event as DaemonToMiniMsg);
   }
 }
