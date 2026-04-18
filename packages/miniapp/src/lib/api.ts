@@ -13,6 +13,10 @@ export class ApiClient {
     this.token = t;
   }
 
+  getToken(): string | null {
+    return this.token;
+  }
+
   async authenticate(initData: string): Promise<AuthResponse> {
     const r = await fetch(`${this.baseUrl}/api/auth`, {
       method: "POST",
