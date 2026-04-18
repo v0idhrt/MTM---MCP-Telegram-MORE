@@ -8,6 +8,9 @@ import { ConfigRepo } from "../src/db/config";
 import { JwtService } from "../src/auth/jwt";
 import { PairingService } from "../src/pairing";
 import { buildHttpApp } from "../src/http/server";
+import { ChatDispatcher } from "../src/chat/dispatcher";
+import { MessagesRepo } from "../src/db/messages";
+import { WsHub } from "../src/ws/hub";
 
 async function setup() {
   const db = new Database(":memory:");
@@ -39,6 +42,7 @@ async function setup() {
     allow,
     cfg,
     adminToken: "test-admin",
+    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
   });
   return { app, token };
 }

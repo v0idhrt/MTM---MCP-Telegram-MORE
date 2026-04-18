@@ -7,6 +7,9 @@ import { JwtService } from "../src/auth/jwt";
 import { ConfigRepo } from "../src/db/config";
 import { PairingService } from "../src/pairing";
 import { buildHttpApp } from "../src/http/server";
+import { ChatDispatcher } from "../src/chat/dispatcher";
+import { MessagesRepo } from "../src/db/messages";
+import { WsHub } from "../src/ws/hub";
 
 const TOKEN = "1:testtoken";
 
@@ -35,6 +38,7 @@ test("POST /api/auth returns JWT for allowlisted user", async () => {
     allow,
     cfg,
     adminToken: "test-admin",
+    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
   });
 
   const initData = signed({
@@ -68,6 +72,7 @@ test("POST /api/auth 403 for non-allowlisted user", async () => {
     allow,
     cfg,
     adminToken: "test-admin",
+    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
   });
 
   const initData = signed({

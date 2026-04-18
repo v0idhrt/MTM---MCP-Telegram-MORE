@@ -18,8 +18,13 @@ import { InboundRouter } from "./bot/router";
 import { TgBot } from "./bot/bot";
 import { PairingService } from "./pairing";
 import { makeTunnel } from "./tunnel/factory";
+import { captureScreenshot, listMonitors } from "./screenshot";
+import { ToolAllowlistRepo } from "./db/tool-allowlist";
+import { ApprovalsRepo } from "./db/approvals";
+import { ApprovalsService } from "./approvals";
 import { setMiniAppUrl } from "./bot/miniapp-registration";
 import { runRetention } from "./retention";
+import { ChatDispatcher } from "./chat/dispatcher";
 
 const env = loadEnv();
 const lockPath = `${env.dataDir}/daemon.lock`;
@@ -35,7 +40,22 @@ const messages = new MessagesRepo(db);
 const pairing = new PairingService(allow, cfg);
 
 const jwt = new JwtService(env.jwtSecret);
-const hub = new WsHub();
+const idleTimeoutMs = Number(process.env.MCP_TG_IDLE_TIMEOUT_MS ?? 0);
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+const scheduleIdleCheck = (): void => {
+  if (idleTimeoutMs <= 0) return;
+  if (idleTimer) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+  if (hub.mcpCount() > 0) return;
+  idleTimer = setTimeout(() => {
+    log.info("idle timeout reached, shutting down", { ms: idleTimeoutMs });
+    void shutdown("IDLE_TIMEOUT");
+  }, idleTimeoutMs);
+};
+const hub = new WsHub({ onMcpChange: () => scheduleIdleCheck() });
+const chatDispatcher = new ChatDispatcher({ messages, hub });
 const router = new InboundRouter({
   db,
   allow,
@@ -45,7 +65,26 @@ const router = new InboundRouter({
   pairing,
 });
 
+const toolAllow = new ToolAllowlistRepo(db);
+const approvalsRepo = new ApprovalsRepo(db);
+
 const bot = new TgBot({ botToken: env.botToken, router, messages });
+
+const approvals = new ApprovalsService({
+  cfg,
+  allow: toolAllow,
+  approvals: approvalsRepo,
+  workspaces,
+  api: bot.bot.api,
+  approvalChatId: () => {
+    const explicit = cfg.get("approval_chat_id");
+    if (explicit) return explicit;
+    const entries = allow.list();
+    const owner = entries.find((e) => e.role === "owner") ?? entries[0];
+    return owner ? String(owner.tg_user_id) : null;
+  },
+});
+bot.registerApprovals(approvals, toolAllow);
 
 const miniappDir = resolve(import.meta.dir, "../../miniapp/dist");
 const adminToken = loadOrCreateAdminToken(env.dataDir);
@@ -58,6 +97,9 @@ const httpApp = buildHttpApp({
   allow,
   cfg,
   adminToken,
+  approvals,
+  toolAllow,
+  dispatcher: chatDispatcher,
 });
 
 const tunnel = makeTunnel({
@@ -107,6 +149,11 @@ const onToolCall = async (
     } else if (msg.type === "download_attachment") {
       const r = await bot.download(msg.payload);
       hub.sendToolResult(workspaceId, msg.request_id, true, r);
+    } else if (msg.type === "screenshot") {
+      const r = captureScreenshot(msg.payload.monitor);
+      hub.sendToolResult(workspaceId, msg.request_id, true, r);
+    } else if (msg.type === "list_monitors") {
+      hub.sendToolResult(workspaceId, msg.request_id, true, { monitors: listMonitors() });
     }
   } catch (e) {
     hub.sendToolResult(workspaceId, msg.request_id, false, String(e));
@@ -144,6 +191,8 @@ const server = Bun.serve<WsCtx, never>({
 });
 log.info("daemon listening", { port: env.port });
 
+scheduleIdleCheck();
+
 bot.start().catch((e) => log.error("bot start failed", { error: String(e) }));
 
 const retentionTimer = setInterval(() => {
@@ -154,6 +203,10 @@ const retentionTimer = setInterval(() => {
 const shutdown = async (sig: string): Promise<void> => {
   log.info("shutting down", { signal: sig });
   clearInterval(retentionTimer);
+  if (idleTimer) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
   try {
     await bot.stop();
   } catch {}

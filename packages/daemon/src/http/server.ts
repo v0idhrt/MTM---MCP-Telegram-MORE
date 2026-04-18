@@ -8,6 +8,13 @@ import type { ConfigRepo } from "../db/config";
 import { authRoutes } from "./routes-auth";
 import { workspacesRoutes } from "./routes-workspaces";
 import { adminRoutes } from "./routes-admin";
+import { approvalsRoutes } from "./routes-approvals";
+import { chatRoutes } from "./routes-chat";
+import { MessagesRepo } from "../db/messages";
+import { ToolEventsRepo } from "../db/tool-events";
+import type { ChatDispatcher } from "../chat/dispatcher";
+import type { ApprovalsService } from "../approvals";
+import type { ToolAllowlistRepo } from "../db/tool-allowlist";
 
 export interface HttpAppDeps {
   db: Database;
@@ -18,12 +25,22 @@ export interface HttpAppDeps {
   allow: AllowlistRepo;
   cfg: ConfigRepo;
   adminToken: string;
+  approvals?: ApprovalsService;
+  toolAllow?: ToolAllowlistRepo;
+  dispatcher: ChatDispatcher;
 }
 
 export function buildHttpApp(deps: HttpAppDeps): Hono {
   const app = new Hono();
   app.route("/api", authRoutes({ db: deps.db, jwt: deps.jwt, botToken: deps.botToken }));
   app.route("/api", workspacesRoutes(deps.db, deps.jwt));
+  app.route("/api", chatRoutes({
+    db: deps.db,
+    jwt: deps.jwt,
+    messages: new MessagesRepo(deps.db),
+    toolEvents: new ToolEventsRepo(deps.db),
+    dispatcher: deps.dispatcher,
+  }));
   app.route(
     "/admin",
     adminRoutes({
@@ -33,6 +50,16 @@ export function buildHttpApp(deps: HttpAppDeps): Hono {
       token: deps.adminToken,
     }),
   );
+  if (deps.approvals && deps.toolAllow) {
+    app.route(
+      "/approval",
+      approvalsRoutes({
+        service: deps.approvals,
+        allow: deps.toolAllow,
+        adminToken: deps.adminToken,
+      }),
+    );
+  }
   app.get("/health", (c) => c.json({ ok: true }));
   app.get("/*", serveStatic({ root: deps.miniappDir }));
   return app;
