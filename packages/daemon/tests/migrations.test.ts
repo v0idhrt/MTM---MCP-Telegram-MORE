@@ -2,7 +2,7 @@ import { describe, expect, it, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { runMigrations } from "../src/db/migrations";
 
-test("runMigrations applies 001 on empty DB and sets schema_version=1", () => {
+test("runMigrations applies all migrations and bumps schema_version to 3", () => {
   const db = new Database(":memory:");
   runMigrations(db);
 

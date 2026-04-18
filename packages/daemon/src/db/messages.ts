@@ -1,4 +1,7 @@
 import { Database } from "bun:sqlite";
+import { cursorPage, type Page } from "./cursor-page";
+
+export type { Page };
 
 export type MessageSource = "tg" | "miniapp" | "agent";
 
@@ -37,11 +40,6 @@ export interface MessageRow {
   source: MessageSource;
   correlation_id: string | null;
   created_at: number;
-}
-
-export interface Page<T> {
-  items: T[];
-  next_cursor: string | null;
 }
 
 export class MessagesRepo {
@@ -92,21 +90,7 @@ export class MessagesRepo {
   }
 
   page(workspaceId: string, cursor: string | null, limit: number): Page<MessageRow> {
-    const cap = Math.max(1, Math.min(limit, 200));
-    const where = cursor
-      ? "WHERE workspace_id = ? AND id < ?"
-      : "WHERE workspace_id = ?";
-    const args: (string | number)[] = cursor
-      ? [workspaceId, Number(cursor)]
-      : [workspaceId];
-    const rows = this.db
-      .query<MessageRow, never[]>(
-        `SELECT * FROM messages ${where} ORDER BY id DESC LIMIT ${cap + 1}`,
-      )
-      .all(...args as never[]);
-    const ordered = rows.slice(0, cap).reverse();
-    const next = rows.length > cap ? String(rows[cap - 1]!.id) : null;
-    return { items: ordered, next_cursor: next };
+    return cursorPage<MessageRow>(this.db, "messages", workspaceId, cursor, limit);
   }
 
   listByWorkspace(workspaceId: string, limit: number): MessageRow[] {

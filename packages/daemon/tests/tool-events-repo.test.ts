@@ -25,7 +25,16 @@ describe("ToolEventsRepo", () => {
     }
     const page = repo.page("w1", null, 3);
     expect(page.items.length).toBe(3);
+    const firstIds = page.items.map((i) => i.id);
+    expect(firstIds).toEqual([...firstIds].sort((a, b) => a - b));
+
     const all = repo.page("w1", page.next_cursor, 10);
     expect(all.items.length).toBe(1);
+    const secondIds = all.items.map((i) => i.id);
+    expect(secondIds).toEqual([...secondIds].sort((a, b) => a - b));
+
+    const allIds = [...firstIds, ...secondIds];
+    expect(new Set(allIds).size).toBe(allIds.length);
+    expect(allIds.length).toBe(4);
   });
 });

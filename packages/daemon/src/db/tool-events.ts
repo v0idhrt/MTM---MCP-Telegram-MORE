@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { Page } from "./messages";
+import { cursorPage, type Page } from "./cursor-page";
 
 export interface ToolEventInput {
   workspaceId: string;
@@ -48,20 +48,6 @@ export class ToolEventsRepo {
   }
 
   page(workspaceId: string, cursor: string | null, limit: number): Page<ToolEventRow> {
-    const cap = Math.max(1, Math.min(limit, 200));
-    const where = cursor
-      ? "WHERE workspace_id = ? AND id < ?"
-      : "WHERE workspace_id = ?";
-    const args: (string | number)[] = cursor
-      ? [workspaceId, Number(cursor)]
-      : [workspaceId];
-    const rows = this.db
-      .query<ToolEventRow, never[]>(
-        `SELECT * FROM tool_events ${where} ORDER BY id DESC LIMIT ${cap + 1}`,
-      )
-      .all(...args as never[]);
-    const ordered = rows.slice(0, cap).reverse();
-    const next = rows.length > cap ? String(rows[cap - 1]!.id) : null;
-    return { items: ordered, next_cursor: next };
+    return cursorPage<ToolEventRow>(this.db, "tool_events", workspaceId, cursor, limit);
   }
 }

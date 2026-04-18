@@ -42,7 +42,16 @@ describe("MessagesRepo (chat extensions)", () => {
     }
     const first = repo.page("w1", null, 3);
     expect(first.items.length).toBe(3);
+    const firstIds = first.items.map((i) => i.id);
+    expect(firstIds).toEqual([...firstIds].sort((a, b) => a - b));
+
     const second = repo.page("w1", first.next_cursor, 10);
     expect(second.items.length).toBe(2);
+    const secondIds = second.items.map((i) => i.id);
+    expect(secondIds).toEqual([...secondIds].sort((a, b) => a - b));
+
+    const allIds = [...firstIds, ...secondIds];
+    expect(new Set(allIds).size).toBe(allIds.length);
+    expect(allIds.length).toBe(5);
   });
 });
