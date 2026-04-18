@@ -1,3 +1,171 @@
-// Daemon entrypoint — fleshed out in Phase E.
-console.log("daemon bootstrap pending");
-process.exit(0);
+import { resolve } from "node:path";
+import type { ServerWebSocket } from "bun";
+import { loadEnv } from "./config/env";
+import { log } from "./logger";
+import { acquireLock, releaseLock } from "./lock";
+import { openDb } from "./db/connection";
+import { runMigrations } from "./db/migrations";
+import { AllowlistRepo } from "./db/allowlist";
+import { ConfigRepo } from "./db/config";
+import { WorkspacesRepo } from "./db/workspaces";
+import { MessagesRepo } from "./db/messages";
+import { JwtService } from "./auth/jwt";
+import { WsHub } from "./ws/hub";
+import { wsHandlers, type WsCtx, type ToolCallMsg } from "./ws/routes";
+import { buildHttpApp } from "./http/server";
+import { InboundRouter } from "./bot/router";
+import { TgBot } from "./bot/bot";
+import { PairingService } from "./pairing";
+import { makeTunnel } from "./tunnel/factory";
+import { setMiniAppUrl } from "./bot/miniapp-registration";
+import { runRetention } from "./retention";
+
+const env = loadEnv();
+const lockPath = `${env.dataDir}/daemon.lock`;
+acquireLock(lockPath);
+
+const db = openDb(`${env.dataDir}/data.db`);
+runMigrations(db);
+
+const allow = new AllowlistRepo(db);
+const cfg = new ConfigRepo(db);
+const workspaces = new WorkspacesRepo(db);
+const messages = new MessagesRepo(db);
+const pairing = new PairingService(allow, cfg);
+
+const jwt = new JwtService(env.jwtSecret);
+const hub = new WsHub();
+const router = new InboundRouter({
+  db,
+  allow,
+  cfg,
+  ws: workspaces,
+  hub,
+  pairing,
+});
+
+const bot = new TgBot({ botToken: env.botToken, router, messages });
+
+const miniappDir = resolve(import.meta.dir, "../../miniapp/dist");
+const httpApp = buildHttpApp({
+  db,
+  jwt,
+  botToken: env.botToken,
+  miniappDir,
+});
+
+const tunnel = makeTunnel({
+  provider: cfg.get("tunnel_provider") ?? "cloudflared",
+  manual_url: cfg.get("tunnel_manual_url") ?? undefined,
+});
+await tunnel.start(env.port);
+try {
+  const url = await Promise.race([
+    tunnel.getPublicUrl(),
+    sleep(60_000).then(() => null),
+  ]);
+  if (url) {
+    cfg.set("tunnel_url", url);
+    await setMiniAppUrl({ botToken: env.botToken, url });
+    log.info("tunnel started", { url });
+  } else {
+    log.warn("tunnel not available yet");
+  }
+} catch (e) {
+  log.warn("tunnel setup failed", { error: String(e) });
+}
+tunnel.onUrlChange(async (url) => {
+  cfg.set("tunnel_url", url);
+  try {
+    await setMiniAppUrl({ botToken: env.botToken, url });
+  } catch (e) {
+    log.warn("setMiniAppUrl failed", { error: String(e) });
+  }
+  hub.broadcastTunnelUrl(url);
+});
+
+const onToolCall = async (
+  workspaceId: string,
+  msg: ToolCallMsg,
+): Promise<void> => {
+  try {
+    if (msg.type === "reply") {
+      const result = await bot.reply(msg.payload);
+      hub.sendToolResult(workspaceId, msg.request_id, true, result);
+    } else if (msg.type === "edit_message") {
+      await bot.edit(msg.payload);
+      hub.sendToolResult(workspaceId, msg.request_id, true, { ok: true });
+    } else if (msg.type === "react") {
+      await bot.react(msg.payload);
+      hub.sendToolResult(workspaceId, msg.request_id, true, { ok: true });
+    } else if (msg.type === "download_attachment") {
+      const r = await bot.download(msg.payload);
+      hub.sendToolResult(workspaceId, msg.request_id, true, r);
+    }
+  } catch (e) {
+    hub.sendToolResult(workspaceId, msg.request_id, false, String(e));
+  }
+};
+
+const wsH = wsHandlers({ db, hub, jwt, onToolCall });
+
+const server = Bun.serve<WsCtx, never>({
+  port: env.port,
+  hostname: "127.0.0.1",
+  async fetch(req, srv) {
+    const u = new URL(req.url);
+    if (u.pathname === "/mcp" || u.pathname === "/ws") {
+      const up = await wsH.upgrade(req);
+      if (!up) return new Response("bad request", { status: 400 });
+      if (srv.upgrade(req, { data: up.ctx })) {
+        return undefined as unknown as Response;
+      }
+      return new Response("upgrade failed", { status: 426 });
+    }
+    return httpApp.fetch(req);
+  },
+  websocket: {
+    open(s: ServerWebSocket<WsCtx>) {
+      wsH.open(s);
+    },
+    async message(s: ServerWebSocket<WsCtx>, data: string | Buffer) {
+      await wsH.message(s, data);
+    },
+    close(s: ServerWebSocket<WsCtx>) {
+      wsH.close(s);
+    },
+  },
+});
+log.info("daemon listening", { port: env.port });
+
+bot.start().catch((e) => log.error("bot start failed", { error: String(e) }));
+
+const retentionTimer = setInterval(() => {
+  const n = runRetention(db);
+  if (n > 0) log.info("retention purged", { rows: n });
+}, 24 * 3600 * 1000);
+
+const shutdown = async (sig: string): Promise<void> => {
+  log.info("shutting down", { signal: sig });
+  clearInterval(retentionTimer);
+  try {
+    await bot.stop();
+  } catch {}
+  try {
+    await tunnel.stop();
+  } catch {}
+  try {
+    server.stop();
+  } catch {}
+  try {
+    db.close();
+  } catch {}
+  releaseLock(lockPath);
+  process.exit(0);
+};
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
