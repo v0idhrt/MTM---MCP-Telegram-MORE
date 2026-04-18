@@ -1,0 +1,6 @@
+{
+  "name": "mcp-telegram",
+  "description": "Custom Telegram channel for Claude Code — daemon + MCP server + MiniApp (Status / Chat / Tasks).",
+  "version": "0.0.1",
+  "keywords": ["telegram", "messaging", "channel", "miniapp", "mcp"]
+}
