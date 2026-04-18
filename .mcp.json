@@ -2,7 +2,7 @@
   "mcpServers": {
     "mcp-telegram": {
       "command": "bun",
-      "args": ["run", "--cwd", "${CLAUDE_PLUGIN_ROOT}/packages/mcp-server", "--silent", "start"]
+      "args": ["run", "--silent", "/home/v0idhrt/Documents/projects/mcp_telegram_MORE/packages/mcp-server/src/index.ts"]
     }
   }
 }
