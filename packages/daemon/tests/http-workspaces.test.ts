@@ -11,6 +11,7 @@ import { buildHttpApp } from "../src/http/server";
 import { ChatDispatcher } from "../src/chat/dispatcher";
 import { MessagesRepo } from "../src/db/messages";
 import { WsHub } from "../src/ws/hub";
+import { UploadsService } from "../src/uploads";
 
 async function setup() {
   const db = new Database(":memory:");
@@ -44,6 +45,7 @@ async function setup() {
     adminToken: "test-admin",
     dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
     sendToWorkspace: async () => true,
+    uploads: new UploadsService({ db, dir: "/tmp/up-test", maxBytes: 1024 }),
   });
   return { app, token };
 }

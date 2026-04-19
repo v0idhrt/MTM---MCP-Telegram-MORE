@@ -10,6 +10,7 @@ import { buildHttpApp } from "../src/http/server";
 import { ChatDispatcher } from "../src/chat/dispatcher";
 import { MessagesRepo } from "../src/db/messages";
 import { WsHub } from "../src/ws/hub";
+import { UploadsService } from "../src/uploads";
 
 const TOKEN = "1:testtoken";
 
@@ -40,6 +41,7 @@ test("POST /api/auth returns JWT for allowlisted user", async () => {
     adminToken: "test-admin",
     dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
     sendToWorkspace: async () => true,
+    uploads: new UploadsService({ db, dir: "/tmp/up-test", maxBytes: 1024 }),
   });
 
   const initData = signed({
@@ -75,6 +77,7 @@ test("POST /api/auth 403 for non-allowlisted user", async () => {
     adminToken: "test-admin",
     dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
     sendToWorkspace: async () => true,
+    uploads: new UploadsService({ db, dir: "/tmp/up-test", maxBytes: 1024 }),
   });
 
   const initData = signed({

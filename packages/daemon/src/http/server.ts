@@ -10,9 +10,12 @@ import { workspacesRoutes } from "./routes-workspaces";
 import { adminRoutes } from "./routes-admin";
 import { approvalsRoutes } from "./routes-approvals";
 import { chatRoutes } from "./routes-chat";
+import { uploadsRoutes } from "./routes-uploads";
+import { filesRoutes } from "./routes-files";
 import { MessagesRepo } from "../db/messages";
 import { ToolEventsRepo } from "../db/tool-events";
 import type { ChatDispatcher } from "../chat/dispatcher";
+import type { UploadsService } from "../uploads";
 import type { ApprovalsService } from "../approvals";
 import type { ToolAllowlistRepo } from "../db/tool-allowlist";
 
@@ -32,6 +35,7 @@ export interface HttpAppDeps {
     workspaceId: string,
     payload: import("@mcp-tg/shared").InboundMessage,
   ) => Promise<boolean>;
+  uploads: UploadsService;
 }
 
 export function buildHttpApp(deps: HttpAppDeps): Hono {
@@ -46,6 +50,8 @@ export function buildHttpApp(deps: HttpAppDeps): Hono {
     dispatcher: deps.dispatcher,
     sendToWorkspace: deps.sendToWorkspace,
   }));
+  app.route("/api", uploadsRoutes({ jwt: deps.jwt, svc: deps.uploads }));
+  app.route("/api", filesRoutes({ jwt: deps.jwt, svc: deps.uploads }));
   app.route(
     "/admin",
     adminRoutes({

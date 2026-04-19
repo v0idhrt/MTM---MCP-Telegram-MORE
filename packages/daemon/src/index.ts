@@ -25,6 +25,7 @@ import { ApprovalsService } from "./approvals";
 import { setMiniAppUrl } from "./bot/miniapp-registration";
 import { runRetention } from "./retention";
 import { ChatDispatcher } from "./chat/dispatcher";
+import { UploadsService } from "./uploads";
 
 const env = loadEnv();
 const lockPath = `${env.dataDir}/daemon.lock`;
@@ -88,6 +89,11 @@ bot.registerApprovals(approvals, toolAllow);
 
 const miniappDir = resolve(import.meta.dir, "../../miniapp/dist");
 const adminToken = loadOrCreateAdminToken(env.dataDir);
+const uploads = new UploadsService({
+  db,
+  dir: `${env.dataDir}/uploads`,
+  maxBytes: 50 * 1024 * 1024,
+});
 const httpApp = buildHttpApp({
   db,
   jwt,
@@ -101,6 +107,7 @@ const httpApp = buildHttpApp({
   toolAllow,
   dispatcher: chatDispatcher,
   sendToWorkspace: (id, payload) => router.dispatch(id, payload),
+  uploads,
 });
 
 const tunnel = makeTunnel({
