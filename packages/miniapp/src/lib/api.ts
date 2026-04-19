@@ -6,6 +6,7 @@ import type {
   ChatAttachment,
   ApprovalPrompt,
   StatusSummary,
+  TaskSnapshot,
 } from "@mcp-tg/shared";
 
 export class ApiClient {
@@ -71,6 +72,7 @@ declare module "./api" {
     decideApproval(id: string, decision: "allow" | "deny"): Promise<void>;
     fileUrl(fileId: string): string;
     statusSummary(workspaceId: string): Promise<StatusSummary>;
+    getTasks(workspaceId: string): Promise<TaskSnapshot | null>;
   }
 }
 
@@ -152,4 +154,13 @@ ApiClient.prototype.statusSummary = async function (workspaceId) {
   );
   if (!r.ok) throw new Error(`summary: ${r.status}`);
   return (await r.json()) as StatusSummary;
+};
+
+ApiClient.prototype.getTasks = async function (workspaceId) {
+  const r = await fetch(`${this.baseUrl}/api/workspaces/${workspaceId}/tasks`, {
+    headers: { authorization: `Bearer ${this.getToken() ?? ""}` },
+  });
+  if (!r.ok) throw new Error(`tasks: ${r.status}`);
+  const j = (await r.json()) as { snapshot: TaskSnapshot | null };
+  return j.snapshot;
 };
