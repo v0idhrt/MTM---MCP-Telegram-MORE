@@ -39,6 +39,7 @@ test("POST /api/auth returns JWT for allowlisted user", async () => {
     cfg,
     adminToken: "test-admin",
     dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
+    sendToWorkspace: async () => true,
   });
 
   const initData = signed({
@@ -73,6 +74,7 @@ test("POST /api/auth 403 for non-allowlisted user", async () => {
     cfg,
     adminToken: "test-admin",
     dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
+    sendToWorkspace: async () => true,
   });
 
   const initData = signed({

@@ -85,4 +85,9 @@ export class InboundRouter {
       ? { type: "routed", workspace_id: defaultId }
       : { type: "no_workspace" };
   }
+
+  async dispatch(workspaceId: string, msg: InboundMessage): Promise<boolean> {
+    if (!this.deps.ws.getById(workspaceId)) return false;
+    return this.deps.hub.sendInboundToMcp(workspaceId, msg);
+  }
 }

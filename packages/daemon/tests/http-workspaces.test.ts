@@ -43,6 +43,7 @@ async function setup() {
     cfg,
     adminToken: "test-admin",
     dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
+    sendToWorkspace: async () => true,
   });
   return { app, token };
 }

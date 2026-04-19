@@ -28,6 +28,10 @@ export interface HttpAppDeps {
   approvals?: ApprovalsService;
   toolAllow?: ToolAllowlistRepo;
   dispatcher: ChatDispatcher;
+  sendToWorkspace: (
+    workspaceId: string,
+    payload: import("@mcp-tg/shared").InboundMessage,
+  ) => Promise<boolean>;
 }
 
 export function buildHttpApp(deps: HttpAppDeps): Hono {
@@ -40,6 +44,7 @@ export function buildHttpApp(deps: HttpAppDeps): Hono {
     messages: new MessagesRepo(deps.db),
     toolEvents: new ToolEventsRepo(deps.db),
     dispatcher: deps.dispatcher,
+    sendToWorkspace: deps.sendToWorkspace,
   }));
   app.route(
     "/admin",

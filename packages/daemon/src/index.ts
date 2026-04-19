@@ -100,6 +100,7 @@ const httpApp = buildHttpApp({
   approvals,
   toolAllow,
   dispatcher: chatDispatcher,
+  sendToWorkspace: (id, payload) => router.dispatch(id, payload),
 });
 
 const tunnel = makeTunnel({

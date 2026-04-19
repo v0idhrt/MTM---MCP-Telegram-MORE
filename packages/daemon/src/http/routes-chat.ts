@@ -7,14 +7,15 @@ import { WorkspacesRepo } from "../db/workspaces";
 import { jwtAuth } from "./middleware";
 import { rowToMessage } from "../chat/dispatcher";
 import type { ChatDispatcher } from "../chat/dispatcher";
-import type { ToolEvent } from "@mcp-tg/shared";
+import type { ChatAttachment, InboundMessage, ToolEvent } from "@mcp-tg/shared";
 
 export interface ChatRoutesDeps {
   db: Database;
   jwt: JwtService;
   messages: MessagesRepo;
   toolEvents: ToolEventsRepo;
-  dispatcher?: ChatDispatcher;
+  dispatcher: ChatDispatcher;
+  sendToWorkspace: (workspaceId: string, payload: InboundMessage) => Promise<boolean>;
 }
 
 function toolRowToEvent(r: ToolEventRow): ToolEvent {
@@ -50,6 +51,36 @@ export function chatRoutes(deps: ChatRoutesDeps): Hono {
       tool_events: tePage.items.map(toolRowToEvent),
       next_cursor: msgPage.next_cursor ?? tePage.next_cursor,
     });
+  });
+
+  r.post("/workspaces/:id/send", async (c) => {
+    const id = c.req.param("id");
+    if (!ws.getById(id)) return c.json({ error: "not found" }, 404);
+    const body = (await c.req.json().catch(() => null)) as
+      | { text?: string; attachments?: ChatAttachment[]; correlation_id?: string; chat_id?: string }
+      | null;
+    if (!body || (!body.text && !(body.attachments?.length))) {
+      return c.json({ error: "text or attachments required" }, 400);
+    }
+    const filesJson = body.attachments?.length
+      ? JSON.stringify(body.attachments)
+      : undefined;
+    const row = deps.dispatcher.recordInbound({
+      workspaceId: id,
+      chatId: body.chat_id ?? "miniapp",
+      text: body.text,
+      filesJson,
+      source: "miniapp",
+      correlationId: body.correlation_id,
+    });
+    await deps.sendToWorkspace(id, {
+      chat_id: row.chat_id,
+      message_id: row.id,
+      user_id: 0,
+      text: row.text ?? undefined,
+      ts: row.created_at,
+    });
+    return c.json({ id: row.id, ts: row.created_at });
   });
 
   return r;
