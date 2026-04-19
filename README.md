@@ -1,4 +1,4 @@
-# MCP Telegram
+# MTM - MCP Telegram MORE
 
 Custom Telegram channel for Claude Code — a **daemon + MCP server + MiniApp** that turns a Telegram bot into a full-featured remote control for your Claude sessions.
 
