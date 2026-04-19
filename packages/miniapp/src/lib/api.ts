@@ -2,6 +2,9 @@ import type {
   AuthResponse,
   WorkspaceStatusResponse,
   WorkspaceSummary,
+  ChatPage,
+  ChatAttachment,
+  ApprovalPrompt,
 } from "@mcp-tg/shared";
 
 export class ApiClient {
@@ -57,3 +60,85 @@ export class ApiClient {
     return this.token ? { authorization: `Bearer ${this.token}` } : {};
   }
 }
+
+declare module "./api" {
+  interface ApiClient {
+    messagesPage(workspaceId: string, cursor: string | null, limit: number): Promise<ChatPage>;
+    sendMessage(workspaceId: string, body: { text?: string; attachments?: ChatAttachment[]; correlation_id?: string }): Promise<{ id: number; ts: number }>;
+    uploadFile(file: File, onProgress?: (loaded: number, total: number) => void): Promise<ChatAttachment>;
+    pendingApprovals(): Promise<ApprovalPrompt[]>;
+    decideApproval(id: string, decision: "allow" | "deny"): Promise<void>;
+    fileUrl(fileId: string): string;
+  }
+}
+
+ApiClient.prototype.messagesPage = async function (workspaceId, cursor, limit) {
+  const qs = new URLSearchParams();
+  if (cursor) qs.set("cursor", cursor);
+  qs.set("limit", String(limit));
+  const r = await fetch(`${this.baseUrl}/api/workspaces/${workspaceId}/messages?${qs}`, {
+    headers: { authorization: `Bearer ${this.getToken() ?? ""}` },
+  });
+  if (!r.ok) throw new Error(`messages: ${r.status}`);
+  return (await r.json()) as ChatPage;
+};
+
+ApiClient.prototype.sendMessage = async function (workspaceId, body) {
+  const r = await fetch(`${this.baseUrl}/api/workspaces/${workspaceId}/send`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${this.getToken() ?? ""}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`send: ${r.status}`);
+  return (await r.json()) as { id: number; ts: number };
+};
+
+ApiClient.prototype.uploadFile = async function (file, onProgress) {
+  return new Promise<ChatAttachment>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${this.baseUrl}/api/uploads`);
+    xhr.setRequestHeader("authorization", `Bearer ${this.getToken() ?? ""}`);
+    if (onProgress) {
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) onProgress(e.loaded, e.total);
+      };
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText) as ChatAttachment);
+      } else reject(new Error(`upload ${xhr.status}: ${xhr.responseText}`));
+    };
+    xhr.onerror = () => reject(new Error("upload network error"));
+    const fd = new FormData();
+    fd.set("file", file);
+    xhr.send(fd);
+  });
+};
+
+ApiClient.prototype.pendingApprovals = async function () {
+  const r = await fetch(`${this.baseUrl}/api/approvals`, {
+    headers: { authorization: `Bearer ${this.getToken() ?? ""}` },
+  });
+  if (!r.ok) throw new Error(`approvals: ${r.status}`);
+  const j = (await r.json()) as { items: ApprovalPrompt[] };
+  return j.items;
+};
+
+ApiClient.prototype.decideApproval = async function (id, decision) {
+  const r = await fetch(`${this.baseUrl}/api/approvals/${id}/decide`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${this.getToken() ?? ""}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ decision }),
+  });
+  if (!r.ok) throw new Error(`decide: ${r.status}`);
+};
+
+ApiClient.prototype.fileUrl = function (fileId) {
+  return `${this.baseUrl}/api/files/${fileId}?token=${encodeURIComponent(this.getToken() ?? "")}`;
+};
