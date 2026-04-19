@@ -6,6 +6,7 @@ export interface DaemonEnv {
   port: number;
   dataDir: string;
   jwtSecret: string;
+  hookToken: string | null;
 }
 
 export function loadEnv(): DaemonEnv {
@@ -25,5 +26,6 @@ export function loadEnv(): DaemonEnv {
   const port = parseInt(process.env.MCP_TG_PORT ?? "17080", 10);
   const jwtSecret =
     process.env.MCP_TG_JWT_SECRET ?? randomBytes(32).toString("hex");
-  return { botToken, port, dataDir, jwtSecret };
+  const hookToken = process.env.MCP_TG_HOOK_TOKEN ?? null;
+  return { botToken, port, dataDir, jwtSecret, hookToken };
 }

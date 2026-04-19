@@ -14,3 +14,14 @@ export function jwtAuth(jwt: JwtService): MiddlewareHandler {
     await next();
   };
 }
+
+export function hookTokenAuth(secret: string): MiddlewareHandler {
+  return async (c, next) => {
+    const provided = c.req.header("x-mcp-tg-hook-token");
+    if (!provided || provided !== secret) {
+      return c.json({ error: "unauthorized" }, 401);
+    }
+    await next();
+    return;
+  };
+}
