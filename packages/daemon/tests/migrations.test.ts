@@ -2,14 +2,14 @@ import { describe, expect, it, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { runMigrations } from "../src/db/migrations";
 
-test("runMigrations applies all migrations and bumps schema_version to 3", () => {
+test("runMigrations applies all migrations and bumps schema_version to 4", () => {
   const db = new Database(":memory:");
   runMigrations(db);
 
   const version = db
     .query<{ value: string }, []>("SELECT value FROM config WHERE key = 'schema_version'")
     .get();
-  expect(version?.value).toBe("3");
+  expect(version?.value).toBe("4");
 
   const tables = db
     .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
@@ -22,6 +22,7 @@ test("runMigrations applies all migrations and bumps schema_version to 3", () =>
   expect(tables).toContain("config");
   expect(tables).toContain("tool_allowlist");
   expect(tables).toContain("approvals");
+  expect(tables).toContain("tasks_snapshot");
 });
 
 test("runMigrations is idempotent", () => {
@@ -31,7 +32,7 @@ test("runMigrations is idempotent", () => {
   const version = db
     .query<{ value: string }, []>("SELECT value FROM config WHERE key = 'schema_version'")
     .get();
-  expect(version?.value).toBe("3");
+  expect(version?.value).toBe("4");
 });
 
 describe("003_chat migration", () => {
@@ -42,7 +43,7 @@ describe("003_chat migration", () => {
     const ver = db.query<{ value: string }, []>(
       "SELECT value FROM config WHERE key='schema_version'",
     ).get();
-    expect(ver?.value).toBe("3");
+    expect(ver?.value).toBe("4");
 
     const cols = db.query<{ name: string }, []>(
       "PRAGMA table_info(messages)",
@@ -56,4 +57,21 @@ describe("003_chat migration", () => {
     ).all();
     expect(te.length).toBeGreaterThan(0);
   });
+});
+
+test("003 creates tasks_snapshot table with FK to workspaces", () => {
+  const db = new Database(":memory:");
+  runMigrations(db);
+  const cols = db
+    .query<{ name: string }, []>("PRAGMA table_info(tasks_snapshot)")
+    .all()
+    .map((c) => c.name);
+  expect(cols).toEqual(["workspace_id", "tasks_json", "updated_at"]);
+  const fks = db
+    .query<{ table: string; to: string }, []>(
+      "PRAGMA foreign_key_list(tasks_snapshot)",
+    )
+    .all();
+  expect(fks[0]?.table).toBe("workspaces");
+  expect(fks[0]?.to).toBe("id");
 });
