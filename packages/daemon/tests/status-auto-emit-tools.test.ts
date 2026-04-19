@@ -84,3 +84,27 @@ test("tool call rejection emits start + error", async () => {
   const errEv = events.find((e) => e.phase === "error")!;
   expect(errEv.detail).toContain("boom");
 });
+
+test("MCP open and close emit kind:system events", async () => {
+  const db = new Database(":memory:");
+  runMigrations(db);
+  new WorkspacesRepo(db).upsertOnConnect({
+    id: "ws-c",
+    name: "c",
+    projectPath: "/c",
+    sessionToken: "t",
+  });
+  const hub = new WsHub();
+  const jwt = new JwtService("secret-32-bytes-xxxxxxxxxxxxxxxxx");
+  const onToolCall = async (): Promise<void> => {};
+  const h = wsHandlers({ db, hub, jwt, onToolCall });
+  const ctx: WsCtx = { kind: "mcp", workspaceId: "ws-c", sessionToken: "t" };
+  const sock = fakeSocket(ctx);
+  h.open(sock);
+  h.close(sock);
+  const events = new StatusEventsRepo(db).listRecent("ws-c", 10);
+  const systemEvents = events.filter((e) => e.kind === "system");
+  expect(systemEvents.length).toBe(2);
+  const titles = systemEvents.map((e) => e.title).sort();
+  expect(titles).toEqual(["MCP connected", "MCP disconnected"]);
+});

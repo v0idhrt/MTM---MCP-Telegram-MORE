@@ -131,6 +131,11 @@ export function wsHandlers(deps: WsDeps) {
           workspace_id: ctx.workspaceId,
         };
         socket.send(JSON.stringify(ack));
+        emitAutoStatus(st, deps.hub, ctx.workspaceId, {
+          kind: "system",
+          phase: "start",
+          title: "MCP connected",
+        });
       } else {
         const sub = deps.hub.addMiniappSubscriber(ctx.workspaceId, (m) =>
           socket.send(JSON.stringify(m)),
@@ -193,6 +198,11 @@ export function wsHandlers(deps: WsDeps) {
       if (ctx.kind === "mcp") {
         deps.hub.unregisterMcp(ctx.workspaceId, ctx.sessionToken);
         ws.markOffline(ctx.workspaceId);
+        emitAutoStatus(st, deps.hub, ctx.workspaceId, {
+          kind: "system",
+          phase: "done",
+          title: "MCP disconnected",
+        });
       } else {
         ctx.close?.();
       }
