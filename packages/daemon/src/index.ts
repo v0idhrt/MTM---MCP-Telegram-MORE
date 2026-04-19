@@ -147,7 +147,11 @@ try {
   ]);
   if (url) {
     cfg.set("tunnel_url", url);
-    await setMiniAppUrl({ botToken: env.botToken, url });
+    await setMiniAppUrl({
+      botToken: env.botToken,
+      url,
+      chatIds: allow.list().map((e) => e.tg_user_id),
+    });
     log.info("tunnel started", { url });
     tunnelState.url = url;
     tunnelState.startedAt = Date.now();
@@ -169,7 +173,11 @@ try {
 tunnel.onUrlChange(async (url) => {
   cfg.set("tunnel_url", url);
   try {
-    await setMiniAppUrl({ botToken: env.botToken, url });
+    await setMiniAppUrl({
+      botToken: env.botToken,
+      url,
+      chatIds: allow.list().map((e) => e.tg_user_id),
+    });
   } catch (e) {
     log.warn("setMiniAppUrl failed", { error: String(e) });
   }
