@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChatTheme } from "../lib/theme";
 import type { ChatAttachment } from "@mcp-tg/shared";
 
@@ -24,6 +24,10 @@ export function Composer({
   const [text, setText] = useState<string>(() => localStorage.getItem(draftKey) ?? "");
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setText(localStorage.getItem(draftKey) ?? "");
+  }, [draftKey]);
 
   const handleChange = (v: string): void => {
     setText(v);
