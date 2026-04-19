@@ -141,3 +141,14 @@ export type DaemonToMiniMsg =
   | { type: "workspace_update"; workspace: WorkspaceSummary }
   | { type: "tunnel_url_changed"; url: string }
   | ChatWsEvent;
+
+export interface StatusSummary {
+  approvals_pending: number;
+  mcp_online: boolean;
+  mcp_last_seen: number | null;       // epoch ms
+  tunnel_provider: string | null;
+  tunnel_url: string | null;
+  tunnel_started_at: number | null;   // epoch ms, best-effort (in-memory at daemon)
+  last_event_at: number | null;
+  tools_24h: number;
+}

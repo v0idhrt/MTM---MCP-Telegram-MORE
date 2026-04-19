@@ -1,4 +1,5 @@
 export type StatusPhase = "start" | "progress" | "waiting" | "done" | "error";
+export type StatusEventKind = "tool" | "approval" | "system";
 
 export interface StatusEventInput {
   phase: StatusPhase;
@@ -9,6 +10,7 @@ export interface StatusEventInput {
   correlation_id?: string;
   agent?: string;             // default "main"
   parent_agent?: string;
+  kind?: StatusEventKind;     // NEW — auto-emitted events set this; absent = Claude-authored
 }
 
 export interface StatusEventRecord extends StatusEventInput {
