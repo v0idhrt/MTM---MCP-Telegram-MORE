@@ -9,6 +9,7 @@ import { AllowlistRepo } from "./db/allowlist";
 import { ConfigRepo } from "./db/config";
 import { WorkspacesRepo } from "./db/workspaces";
 import { MessagesRepo } from "./db/messages";
+import { TasksRepo } from "./db/tasks";
 import { JwtService } from "./auth/jwt";
 import { WsHub } from "./ws/hub";
 import { wsHandlers, type WsCtx, type ToolCallMsg } from "./ws/routes";
@@ -71,6 +72,7 @@ const router = new InboundRouter({
 const toolAllow = new ToolAllowlistRepo(db);
 const approvalsRepo = new ApprovalsRepo(db);
 const st = new StatusEventsRepo(db);
+const tasksRepo = new TasksRepo(db);
 
 const tunnelState: { url: string | null; startedAt: number | null } = {
   url: cfg.get("tunnel_url") ?? null,
@@ -125,6 +127,9 @@ const httpApp = buildHttpApp({
   sendToWorkspace: (id, payload) => router.dispatch(id, payload),
   uploads,
   tunnelState,
+  tasks: tasksRepo,
+  hub,
+  hookToken: env.hookToken,
 });
 
 const tunnel = makeTunnel({

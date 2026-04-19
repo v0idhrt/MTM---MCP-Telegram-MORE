@@ -12,6 +12,7 @@ import { ChatDispatcher } from "../src/chat/dispatcher";
 import { MessagesRepo } from "../src/db/messages";
 import { WsHub } from "../src/ws/hub";
 import { UploadsService } from "../src/uploads";
+import { TasksRepo } from "../src/db/tasks";
 
 async function setup() {
   const db = new Database(":memory:");
@@ -34,6 +35,7 @@ async function setup() {
   const jwt = new JwtService("secret-32-bytes-xxxxxxxxxxxxxxxxx");
   const token = await jwt.sign({ user_id: 1, role: "owner" });
   const pairing = new PairingService(allow, cfg);
+  const hub = new WsHub();
   const app = buildHttpApp({
     db,
     jwt,
@@ -43,10 +45,13 @@ async function setup() {
     allow,
     cfg,
     adminToken: "test-admin",
-    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
+    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub }),
     sendToWorkspace: async () => true,
     uploads: new UploadsService({ db, dir: "/tmp/up-test", maxBytes: 1024 }),
     tunnelState: { url: null, startedAt: null },
+    tasks: new TasksRepo(db),
+    hub,
+    hookToken: null,
   });
   return { app, token };
 }

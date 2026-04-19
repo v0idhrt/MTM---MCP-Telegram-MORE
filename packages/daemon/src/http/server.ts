@@ -14,8 +14,12 @@ import { chatRoutes } from "./routes-chat";
 import { uploadsRoutes } from "./routes-uploads";
 import { filesRoutes } from "./routes-files";
 import { statusSummaryRoutes } from "./routes-status-summary";
+import { tasksRoutes } from "./routes-tasks";
 import { MessagesRepo } from "../db/messages";
 import { ToolEventsRepo } from "../db/tool-events";
+import { StatusEventsRepo } from "../db/status-events";
+import type { TasksRepo } from "../db/tasks";
+import type { WsHub } from "../ws/hub";
 import type { ChatDispatcher } from "../chat/dispatcher";
 import type { UploadsService } from "../uploads";
 import type { ApprovalsService } from "../approvals";
@@ -40,11 +44,25 @@ export interface HttpAppDeps {
   ) => Promise<boolean>;
   uploads: UploadsService;
   tunnelState: { url: string | null; startedAt: number | null };
+  tasks: TasksRepo;
+  hub: WsHub;
+  hookToken: string | null;
 }
 
 export function buildHttpApp(deps: HttpAppDeps): Hono {
   const app = new Hono();
   app.route("/api", authRoutes({ db: deps.db, jwt: deps.jwt, botToken: deps.botToken }));
+  app.route(
+    "/api",
+    tasksRoutes({
+      db: deps.db,
+      jwt: deps.jwt,
+      tasks: deps.tasks,
+      hub: deps.hub,
+      hookToken: deps.hookToken,
+      statusEvents: new StatusEventsRepo(deps.db),
+    }),
+  );
   app.route("/api", workspacesRoutes(deps.db, deps.jwt));
   app.route(
     "/api",

@@ -22,20 +22,15 @@ export function tasksRoutes(deps: TasksRoutesDeps): Hono {
   const app = new Hono();
   const workspaces = new WorkspacesRepo(deps.db);
 
-  const reader = new Hono();
-  reader.use("*", jwtAuth(deps.jwt));
-  reader.get("/workspaces/:id/tasks", (c) => {
+  app.get("/workspaces/:id/tasks", jwtAuth(deps.jwt), (c) => {
     const id = c.req.param("id");
     if (!workspaces.getById(id)) return c.json({ error: "not found" }, 404);
     const snapshot = deps.tasks.getLatest(id);
     return c.json({ snapshot });
   });
-  app.route("/", reader);
 
   if (deps.hookToken) {
-    const writer = new Hono();
-    writer.use("*", hookTokenAuth(deps.hookToken));
-    writer.post("/hook/tasks", async (c) => {
+    app.post("/hook/tasks", hookTokenAuth(deps.hookToken), async (c) => {
       let body: { workspace_slug?: string; tasks?: Task[] };
       try {
         body = (await c.req.json()) as { workspace_slug?: string; tasks?: Task[] };
@@ -57,7 +52,10 @@ export function tasksRoutes(deps: TasksRoutesDeps): Hono {
       });
       return c.json({ ok: true, updated_at: snapshot.updated_at });
     });
-    app.route("/", writer);
+  } else {
+    // Hook token disabled: return 404 here so sibling sub-apps' JWT middleware
+    // (mounted on the same /api prefix) does not respond with 401.
+    app.post("/hook/tasks", (c) => c.json({ error: "not found" }, 404));
   }
 
   return app;

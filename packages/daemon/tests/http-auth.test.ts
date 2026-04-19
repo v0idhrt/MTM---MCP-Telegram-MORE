@@ -11,6 +11,7 @@ import { ChatDispatcher } from "../src/chat/dispatcher";
 import { MessagesRepo } from "../src/db/messages";
 import { WsHub } from "../src/ws/hub";
 import { UploadsService } from "../src/uploads";
+import { TasksRepo } from "../src/db/tasks";
 
 const TOKEN = "1:testtoken";
 
@@ -30,6 +31,7 @@ test("POST /api/auth returns JWT for allowlisted user", async () => {
   const jwt = new JwtService("secret-32-bytes-xxxxxxxxxxxxxxxxx");
   const cfg = new ConfigRepo(db);
   const pairing = new PairingService(allow, cfg);
+  const hub = new WsHub();
   const app = buildHttpApp({
     db,
     jwt,
@@ -39,10 +41,13 @@ test("POST /api/auth returns JWT for allowlisted user", async () => {
     allow,
     cfg,
     adminToken: "test-admin",
-    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
+    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub }),
     sendToWorkspace: async () => true,
     uploads: new UploadsService({ db, dir: "/tmp/up-test", maxBytes: 1024 }),
     tunnelState: { url: null, startedAt: null },
+    tasks: new TasksRepo(db),
+    hub,
+    hookToken: null,
   });
 
   const initData = signed({
@@ -67,6 +72,7 @@ test("POST /api/auth 403 for non-allowlisted user", async () => {
   const allow = new AllowlistRepo(db);
   const cfg = new ConfigRepo(db);
   const pairing = new PairingService(allow, cfg);
+  const hub = new WsHub();
   const app = buildHttpApp({
     db,
     jwt,
@@ -76,10 +82,13 @@ test("POST /api/auth 403 for non-allowlisted user", async () => {
     allow,
     cfg,
     adminToken: "test-admin",
-    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
+    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub }),
     sendToWorkspace: async () => true,
     uploads: new UploadsService({ db, dir: "/tmp/up-test", maxBytes: 1024 }),
     tunnelState: { url: null, startedAt: null },
+    tasks: new TasksRepo(db),
+    hub,
+    hookToken: null,
   });
 
   const initData = signed({

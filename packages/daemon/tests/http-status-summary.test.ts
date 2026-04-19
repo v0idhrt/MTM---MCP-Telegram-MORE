@@ -12,6 +12,7 @@ import { PairingService } from "../src/pairing";
 import { ChatDispatcher } from "../src/chat/dispatcher";
 import { WsHub } from "../src/ws/hub";
 import { UploadsService } from "../src/uploads";
+import { TasksRepo } from "../src/db/tasks";
 import { buildHttpApp } from "../src/http/server";
 
 async function setup(opts: { lastSeenOffsetMs?: number } = {}) {
@@ -51,6 +52,7 @@ async function setup(opts: { lastSeenOffsetMs?: number } = {}) {
   );
   const jwt = new JwtService("secret-32-bytes-xxxxxxxxxxxxxxxxx");
   const token = await jwt.sign({ user_id: 1, role: "owner" });
+  const hub = new WsHub();
   const app = buildHttpApp({
     db,
     jwt,
@@ -60,10 +62,13 @@ async function setup(opts: { lastSeenOffsetMs?: number } = {}) {
     allow,
     cfg,
     adminToken: "test-admin",
-    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
+    dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub }),
     sendToWorkspace: async () => true,
     uploads: new UploadsService({ db, dir: "/tmp/up-test", maxBytes: 1024 }),
     tunnelState: { url: "https://x.tuna.am", startedAt: 1_700_000_000_000 },
+    tasks: new TasksRepo(db),
+    hub,
+    hookToken: null,
   });
   return { app, token };
 }
