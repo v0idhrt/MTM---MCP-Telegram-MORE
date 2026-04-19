@@ -1,5 +1,6 @@
 import type { StatusEventInput, StatusEventRecord } from "./status";
 import type { ChatWsEvent } from "./chat";
+import type { ToolEvent, AgentStateSnapshot } from "./tool-events";
 
 // ============================================================================
 //  MCP-server ↔ daemon WebSocket
@@ -141,7 +142,13 @@ export type DaemonToMiniMsg =
   | { type: "workspace_update"; workspace: WorkspaceSummary }
   | { type: "tunnel_url_changed"; url: string }
   | { type: "tasks_update"; workspace_id: string; snapshot: TaskSnapshot }
+  | { type: "tool_event"; workspace_id: string; event: ToolEvent }
+  | { type: "agent_state"; snapshot: AgentStateSnapshot }
   | ChatWsEvent;
+
+export type MiniToDaemonMsg =
+  | { type: "subscribe_tools"; agent: string }
+  | { type: "unsubscribe_tools"; agent: string };
 
 export interface StatusSummary {
   approvals_pending: number;

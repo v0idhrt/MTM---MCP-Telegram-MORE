@@ -65,6 +65,7 @@ export interface MiniCtx {
   workspaceId: string;
   userId: number;
   close?: () => void;
+  toolSubTokens?: Set<number>;
 }
 
 export type WsCtx = McpCtx | MiniCtx;
@@ -146,7 +147,30 @@ export function wsHandlers(deps: WsDeps) {
 
     async message(socket: ServerWebSocket<WsCtx>, data: string | Buffer) {
       const ctx = socket.data;
-      if (ctx.kind !== "mcp") return;
+
+      if (ctx.kind === "mini") {
+        try {
+          const msg = JSON.parse(String(data)) as { type?: string; agent?: string };
+          if (msg.type === "subscribe_tools" && typeof msg.agent === "string") {
+            const token = deps.hub.subscribeTools(ctx.workspaceId, msg.agent, (m) =>
+              socket.send(JSON.stringify(m)),
+            );
+            ctx.toolSubTokens ??= new Set<number>();
+            ctx.toolSubTokens.add(token);
+          } else if (msg.type === "unsubscribe_tools" && typeof msg.agent === "string") {
+            if (ctx.toolSubTokens) {
+              for (const t of Array.from(ctx.toolSubTokens)) {
+                deps.hub.unsubscribeTools(t);
+                ctx.toolSubTokens.delete(t);
+              }
+            }
+          }
+        } catch {
+          // ignore malformed frames
+        }
+        return;
+      }
+
       ws.touchSeen(ctx.workspaceId);
       const msg = JSON.parse(String(data)) as McpToDaemonMsg;
       if (msg.type === "status") {
@@ -205,6 +229,9 @@ export function wsHandlers(deps: WsDeps) {
           title: "MCP disconnected",
         });
       } else {
+        if (ctx.toolSubTokens) {
+          for (const t of ctx.toolSubTokens) deps.hub.unsubscribeTools(t);
+        }
         ctx.close?.();
       }
     },

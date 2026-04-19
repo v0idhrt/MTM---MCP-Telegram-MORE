@@ -6,6 +6,8 @@ import type {
   StatusEventRecord,
   TaskSnapshot,
   WorkspaceSummary,
+  ToolEvent,
+  AgentStateSnapshot,
 } from "@mcp-tg/shared";
 
 type McpSend = (m: DaemonToMcpMsg) => void;
@@ -19,6 +21,8 @@ interface McpEntry {
 export class WsHub {
   private mcp = new Map<string, McpEntry>();
   private mini = new Map<string, Set<MiniSend>>();
+  private toolSubs = new Map<string, Map<number, { agent: string; send: MiniSend }>>();
+  private nextToolSubId = 1;
   private onMcpChange?: () => void;
 
   constructor(opts?: { onMcpChange?: () => void }) {
@@ -119,7 +123,36 @@ export class WsHub {
     for (const set of this.mini.values()) for (const s of set) s(event as DaemonToMiniMsg);
   }
 
-  // Stubs — real implementation in Task 9
-  broadcastToolEvent(_workspaceId: string, _event: unknown): void {}
-  broadcastAgentState(_workspaceId: string, _snapshot: unknown): void {}
+  subscribeTools(workspaceId: string, agent: string, send: MiniSend): number {
+    let m = this.toolSubs.get(workspaceId);
+    if (!m) {
+      m = new Map();
+      this.toolSubs.set(workspaceId, m);
+    }
+    const id = this.nextToolSubId++;
+    m.set(id, { agent, send });
+    return id;
+  }
+
+  unsubscribeTools(token: number): void {
+    for (const m of this.toolSubs.values()) {
+      if (m.delete(token)) return;
+    }
+  }
+
+  broadcastToolEvent(workspaceId: string, event: ToolEvent): void {
+    const m = this.toolSubs.get(workspaceId);
+    if (!m) return;
+    const msg: DaemonToMiniMsg = { type: "tool_event", workspace_id: workspaceId, event };
+    for (const { agent, send } of m.values()) {
+      if (agent === event.agent) send(msg);
+    }
+  }
+
+  broadcastAgentState(workspaceId: string, snapshot: AgentStateSnapshot): void {
+    const subs = this.mini.get(workspaceId);
+    if (!subs) return;
+    const msg: DaemonToMiniMsg = { type: "agent_state", snapshot };
+    for (const s of subs) s(msg);
+  }
 }
