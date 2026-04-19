@@ -84,6 +84,7 @@ const approvals = new ApprovalsService({
     const owner = entries.find((e) => e.role === "owner") ?? entries[0];
     return owner ? String(owner.tg_user_id) : null;
   },
+  hub,
 });
 bot.registerApprovals(approvals, toolAllow);
 
