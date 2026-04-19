@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
-import type { StatusEventRecord, WorkspaceSummary } from "@mcp-tg/shared";
+import { useEffect, useRef, useState } from "react";
+import type { VirtuosoHandle } from "react-virtuoso";
+import type { WorkspaceSummary } from "@mcp-tg/shared";
 import type { ApiClient } from "../lib/api";
 import type { LiveClient } from "../lib/ws";
 import { useAppTheme } from "../lib/theme";
 import { WorkspaceSelector } from "../ui/WorkspaceSelector";
-import { StatusTree } from "../ui/StatusTree";
+import { StatusDashboard } from "../ui/StatusDashboard";
+import { StatusFeed } from "../ui/StatusFeed";
+import { useStatusSummary } from "../chat/hooks/useStatusSummary";
+import { useStatusFeed } from "../chat/hooks/useStatusFeed";
 
 export function Status({
   api,
@@ -12,11 +16,11 @@ export function Status({
 }: {
   api: ApiClient;
   live: LiveClient;
-}) {
+}): JSX.Element {
   const theme = useAppTheme();
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
-  const [events, setEvents] = useState<StatusEventRecord[]>([]);
+  const feedRef = useRef<VirtuosoHandle | null>(null);
 
   useEffect(() => {
     api.workspaces().then((ws) => {
@@ -28,23 +32,28 @@ export function Status({
 
   useEffect(() => {
     if (!current) return;
-    api.status(current).then((r) => setEvents(r.events));
     const token = api.getToken();
     if (token) live.connect(token, current);
-    const unsub = live.onMessage((m) => {
-      if (m.type === "status_event" && m.workspace_id === current) {
-        setEvents((prev) => [m.event, ...prev].slice(0, 200));
-      } else if (m.type === "workspace_update") {
+    const off = live.onMessage((m) => {
+      if (m.type === "workspace_update") {
         setWorkspaces((ws) =>
           ws.map((w) => (w.id === m.workspace.id ? m.workspace : w)),
         );
       }
     });
     return () => {
-      unsub();
+      off();
       live.close();
     };
   }, [current, api, live]);
+
+  const { summary } = useStatusSummary(api, live, current);
+  const { events, loading } = useStatusFeed(api, live, current);
+
+  const scrollToFirstApproval = (): void => {
+    const idx = events.findIndex((e) => e.kind === "approval");
+    if (idx >= 0) feedRef.current?.scrollToIndex({ index: idx, align: "start" });
+  };
 
   return (
     <div
@@ -73,25 +82,29 @@ export function Status({
           }}
         />
       </div>
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 12 }}>
-        {events.length === 0 ? (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "40px 20px",
-              color: theme.textMuted,
-              fontSize: 13,
-              textAlign: "center",
-            }}
-          >
-            Пока нет событий. Когда Claude начнёт работать, статус появится здесь.
-          </div>
-        ) : (
-          <StatusTree events={events} />
-        )}
+      <StatusDashboard
+        theme={theme}
+        summary={summary}
+        onApprovalsClick={scrollToFirstApproval}
+      />
+      <div
+        style={{
+          padding: "10px 12px 4px",
+          fontSize: 11,
+          color: theme.textMuted,
+          letterSpacing: 0.3,
+          textTransform: "uppercase",
+        }}
+      >
+        Активность
+      </div>
+      <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+        <StatusFeed
+          ref={feedRef}
+          theme={theme}
+          events={events}
+          loading={loading}
+        />
       </div>
     </div>
   );
