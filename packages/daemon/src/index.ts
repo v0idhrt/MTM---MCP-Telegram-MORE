@@ -5,6 +5,7 @@ import { log } from "./logger";
 import { acquireLock, releaseLock } from "./lock";
 import { openDb } from "./db/connection";
 import { runMigrations } from "./db/migrations";
+import { startToolEventsCleanupCron } from "./db/tool-events-cleanup";
 import { AllowlistRepo } from "./db/allowlist";
 import { ConfigRepo } from "./db/config";
 import { WorkspacesRepo } from "./db/workspaces";
@@ -36,6 +37,8 @@ acquireLock(lockPath);
 
 const db = openDb(`${env.dataDir}/data.db`);
 runMigrations(db);
+
+const toolEventsCleanup = startToolEventsCleanupCron(db, env.toolEventsTtlDays);
 
 const allow = new AllowlistRepo(db);
 const cfg = new ConfigRepo(db);
@@ -255,6 +258,7 @@ const retentionTimer = setInterval(() => {
 const shutdown = async (sig: string): Promise<void> => {
   log.info("shutting down", { signal: sig });
   clearInterval(retentionTimer);
+  toolEventsCleanup.stop();
   if (idleTimer) {
     clearTimeout(idleTimer);
     idleTimer = null;

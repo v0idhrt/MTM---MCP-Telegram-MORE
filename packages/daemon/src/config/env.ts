@@ -7,6 +7,7 @@ export interface DaemonEnv {
   dataDir: string;
   jwtSecret: string;
   hookToken: string | null;
+  toolEventsTtlDays: number;
 }
 
 export function loadEnv(): DaemonEnv {
@@ -27,5 +28,6 @@ export function loadEnv(): DaemonEnv {
   const jwtSecret =
     process.env.MCP_TG_JWT_SECRET ?? randomBytes(32).toString("hex");
   const hookToken = process.env.MCP_TG_HOOK_TOKEN ?? null;
-  return { botToken, port, dataDir, jwtSecret, hookToken };
+  const toolEventsTtlDays = parseInt(process.env.MCP_TG_TOOL_EVENTS_TTL_DAYS ?? "7", 10);
+  return { botToken, port, dataDir, jwtSecret, hookToken, toolEventsTtlDays };
 }
