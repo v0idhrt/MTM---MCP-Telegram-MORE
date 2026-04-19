@@ -147,6 +147,7 @@ export function wsHandlers(deps: WsDeps) {
     async message(socket: ServerWebSocket<WsCtx>, data: string | Buffer) {
       const ctx = socket.data;
       if (ctx.kind !== "mcp") return;
+      ws.touchSeen(ctx.workspaceId);
       const msg = JSON.parse(String(data)) as McpToDaemonMsg;
       if (msg.type === "status") {
         const record = st.insert(ctx.workspaceId, msg.payload);

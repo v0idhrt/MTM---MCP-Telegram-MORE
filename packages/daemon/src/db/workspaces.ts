@@ -53,6 +53,10 @@ export class WorkspacesRepo {
     );
   }
 
+  touchSeen(id: string): void {
+    this.db.run("UPDATE workspaces SET last_seen_at = ? WHERE id = ?", [Date.now(), id]);
+  }
+
   getById(id: string): WorkspaceSummary | null {
     const row = this.db.query<Row, [string]>("SELECT * FROM workspaces WHERE id = ?").get(id);
     return row ? toSummary(row) : null;
