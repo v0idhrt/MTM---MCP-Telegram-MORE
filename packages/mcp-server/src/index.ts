@@ -19,7 +19,6 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import type {
   DownloadRequest,
@@ -31,12 +30,13 @@ import type {
   ScreenshotRequest,
   StatusEventInput,
 } from "@mcp-tg/shared";
+import { computeWorkspaceSlug } from "@mcp-tg/shared/workspace-slug";
 import { DaemonClient } from "./daemon-client";
 import { trySpawnDaemon } from "./spawn-daemon";
 import { toolSchemas } from "./tools/schema";
 
 const cwd = resolveProjectRoot(process.cwd());
-const slug = computeSlug(cwd);
+const slug = computeWorkspaceSlug(cwd);
 const name = basename(cwd);
 const sessionToken = crypto.randomUUID();
 const daemonUrl = process.env.MCP_TG_DAEMON_URL ?? "ws://127.0.0.1:17080";
@@ -140,15 +140,6 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
 });
 
 await server.connect(new StdioServerTransport());
-
-function computeSlug(p: string): string {
-  const base = basename(p)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  const hash = createHash("sha256").update(p).digest("hex").slice(0, 6);
-  return `${base || "workspace"}-${hash}`;
-}
 
 function resolveProjectRoot(start: string): string {
   try {

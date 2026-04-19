@@ -140,6 +140,7 @@ export type DaemonToMiniMsg =
   | { type: "status_event"; workspace_id: string; event: StatusEventRecord }
   | { type: "workspace_update"; workspace: WorkspaceSummary }
   | { type: "tunnel_url_changed"; url: string }
+  | { type: "tasks_update"; workspace_id: string; snapshot: TaskSnapshot }
   | ChatWsEvent;
 
 export interface StatusSummary {
@@ -151,4 +152,18 @@ export interface StatusSummary {
   tunnel_started_at: number | null;   // epoch ms, best-effort (in-memory at daemon)
   last_event_at: number | null;
   tools_24h: number;
+}
+
+export type TaskStatus = "pending" | "in_progress" | "completed";
+
+export interface Task {
+  id: string;
+  subject: string;
+  status: TaskStatus;
+}
+
+export interface TaskSnapshot {
+  workspace_id: string;
+  tasks: Task[];
+  updated_at: number;
 }
