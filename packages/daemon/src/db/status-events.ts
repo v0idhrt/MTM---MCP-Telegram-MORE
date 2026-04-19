@@ -16,6 +16,18 @@ interface Row {
 }
 
 function toRecord(row: Row): StatusEventRecord {
+  const allTags = row.tags_json ? (JSON.parse(row.tags_json) as string[]) : undefined;
+  let kind: StatusEventRecord["kind"] = undefined;
+  let tags: string[] | undefined = allTags;
+  if (allTags) {
+    const kindTag = allTags.find((t) => t.startsWith("kind:"));
+    if (kindTag) {
+      const v = kindTag.slice(5);
+      if (v === "tool" || v === "approval" || v === "system") kind = v;
+      tags = allTags.filter((t) => !t.startsWith("kind:"));
+      if (tags.length === 0) tags = undefined;
+    }
+  }
   return {
     id: row.id,
     workspace_id: row.workspace_id,
@@ -26,8 +38,9 @@ function toRecord(row: Row): StatusEventRecord {
     title: row.title,
     detail: row.detail ?? undefined,
     progress: row.progress ?? undefined,
-    tags: row.tags_json ? (JSON.parse(row.tags_json) as string[]) : undefined,
-    created_at: row.created_at
+    tags,
+    kind,
+    created_at: row.created_at,
   };
 }
 

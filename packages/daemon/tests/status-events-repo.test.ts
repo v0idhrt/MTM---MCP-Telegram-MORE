@@ -2,6 +2,7 @@ import { expect, test, beforeEach } from "bun:test";
 import { Database } from "bun:sqlite";
 import { runMigrations } from "../src/db/migrations";
 import { StatusEventsRepo } from "../src/db/status-events";
+import { WorkspacesRepo } from "../src/db/workspaces";
 
 let db: Database;
 let repo: StatusEventsRepo;
@@ -45,4 +46,24 @@ test("purgeOlderThan deletes only old rows", () => {
   repo.insert("ws-1", { phase: "done", title: "new" });
   const deleted = repo.purgeOlderThan(Date.now() - 10_000);
   expect(deleted).toBe(1);
+});
+
+test("toRecord exposes kind field when tags contains kind:<value>", () => {
+  const db = new Database(":memory:");
+  runMigrations(db);
+  new WorkspacesRepo(db).upsertOnConnect({
+    id: "ws-k",
+    name: "k",
+    projectPath: "/k",
+    sessionToken: "t",
+  });
+  const repo = new StatusEventsRepo(db);
+  repo.insert("ws-k", {
+    phase: "start",
+    title: "tool-call",
+    tags: ["kind:tool", "other"],
+  });
+  const rec = repo.listRecent("ws-k", 1)[0]!;
+  expect(rec.kind).toBe("tool");
+  expect(rec.tags).toEqual(["other"]);
 });
