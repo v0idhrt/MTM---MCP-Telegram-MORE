@@ -27,6 +27,7 @@ import { setMiniAppUrl } from "./bot/miniapp-registration";
 import { runRetention } from "./retention";
 import { ChatDispatcher } from "./chat/dispatcher";
 import { UploadsService } from "./uploads";
+import { emitAutoStatus } from "./status-emit";
 
 const env = loadEnv();
 const lockPath = `${env.dataDir}/daemon.lock`;
@@ -69,6 +70,12 @@ const router = new InboundRouter({
 
 const toolAllow = new ToolAllowlistRepo(db);
 const approvalsRepo = new ApprovalsRepo(db);
+const st = new StatusEventsRepo(db);
+
+const tunnelState: { url: string | null; startedAt: number | null } = {
+  url: cfg.get("tunnel_url") ?? null,
+  startedAt: null,
+};
 
 const uploads = new UploadsService({
   db,
@@ -92,7 +99,7 @@ const approvals = new ApprovalsService({
     return owner ? String(owner.tg_user_id) : null;
   },
   hub,
-  statusEvents: new StatusEventsRepo(db),
+  statusEvents: st,
 });
 bot.registerApprovals(approvals, toolAllow);
 
@@ -117,6 +124,7 @@ const httpApp = buildHttpApp({
   dispatcher: chatDispatcher,
   sendToWorkspace: (id, payload) => router.dispatch(id, payload),
   uploads,
+  tunnelState,
 });
 
 const tunnel = makeTunnel({
@@ -133,6 +141,17 @@ try {
     cfg.set("tunnel_url", url);
     await setMiniAppUrl({ botToken: env.botToken, url });
     log.info("tunnel started", { url });
+    tunnelState.url = url;
+    tunnelState.startedAt = Date.now();
+    const defaultWsInit = cfg.get("default_workspace");
+    if (defaultWsInit) {
+      emitAutoStatus(st, hub, defaultWsInit, {
+        kind: "system",
+        phase: "done",
+        title: "Tunnel ready",
+        detail: url,
+      });
+    }
   } else {
     log.warn("tunnel not available yet");
   }
@@ -147,6 +166,17 @@ tunnel.onUrlChange(async (url) => {
     log.warn("setMiniAppUrl failed", { error: String(e) });
   }
   hub.broadcastTunnelUrl(url);
+  tunnelState.url = url;
+  tunnelState.startedAt = Date.now();
+  const defaultWsChange = cfg.get("default_workspace");
+  if (defaultWsChange) {
+    emitAutoStatus(st, hub, defaultWsChange, {
+      kind: "system",
+      phase: "done",
+      title: "Tunnel ready",
+      detail: url,
+    });
+  }
 });
 
 const onToolCall = async (

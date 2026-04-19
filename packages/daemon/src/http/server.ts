@@ -38,6 +38,7 @@ export interface HttpAppDeps {
     payload: import("@mcp-tg/shared").InboundMessage,
   ) => Promise<boolean>;
   uploads: UploadsService;
+  tunnelState: { url: string | null; startedAt: number | null };
 }
 
 export function buildHttpApp(deps: HttpAppDeps): Hono {

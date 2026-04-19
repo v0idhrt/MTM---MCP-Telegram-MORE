@@ -46,6 +46,7 @@ async function setup() {
     dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
     sendToWorkspace: async () => true,
     uploads: new UploadsService({ db, dir: "/tmp/up-test", maxBytes: 1024 }),
+    tunnelState: { url: null, startedAt: null },
   });
   return { app, token };
 }

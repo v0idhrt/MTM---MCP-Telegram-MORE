@@ -42,6 +42,7 @@ test("POST /api/auth returns JWT for allowlisted user", async () => {
     dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
     sendToWorkspace: async () => true,
     uploads: new UploadsService({ db, dir: "/tmp/up-test", maxBytes: 1024 }),
+    tunnelState: { url: null, startedAt: null },
   });
 
   const initData = signed({
@@ -78,6 +79,7 @@ test("POST /api/auth 403 for non-allowlisted user", async () => {
     dispatcher: new ChatDispatcher({ messages: new MessagesRepo(db), hub: new WsHub() }),
     sendToWorkspace: async () => true,
     uploads: new UploadsService({ db, dir: "/tmp/up-test", maxBytes: 1024 }),
+    tunnelState: { url: null, startedAt: null },
   });
 
   const initData = signed({
