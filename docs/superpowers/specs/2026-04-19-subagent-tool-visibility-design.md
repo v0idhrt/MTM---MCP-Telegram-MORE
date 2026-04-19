@@ -80,7 +80,7 @@ All choices below came out of the brainstorming round (Q1–Q6):
 ### Request
 
 `POST /api/hook/tool-events`
-**Auth:** `Authorization: Bearer $MCP_TG_HOOK_TOKEN` (existing mechanism, see `middleware.ts::hookTokenAuth`).
+**Auth:** `x-mcp-tg-hook-token: $MCP_TG_HOOK_TOKEN` (existing mechanism, see `middleware.ts::hookTokenAuth`).
 **Content-Type:** `application/json`
 
 Payload schema (Claude Code pipes hook-context JSON through stdin to curl; the hook script reshapes it before POST):
@@ -138,7 +138,7 @@ Response: `204 No Content` on success; `400` bad payload; `401` missing/invalid 
 
 ```bash
 curl -s -X POST http://localhost:${MCP_TG_DAEMON_PORT}/api/hook/tool-events \
-  -H "Authorization: Bearer ${MCP_TG_HOOK_TOKEN}" \
+  -H "x-mcp-tg-hook-token: ${MCP_TG_HOOK_TOKEN}" \
   -H "Content-Type: application/json" \
   -d @-
 ```
