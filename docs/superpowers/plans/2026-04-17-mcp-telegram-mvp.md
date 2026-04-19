@@ -2397,7 +2397,7 @@ export class TgBot {
         const lines = r.items.map((i) => `${i.online ? "🟢" : "⚪"} \`${i.id}\` — ${i.name}`).join("\n");
         await ctx.reply(`Воркспейсы:\n${lines || "нет"}`, { parse_mode: "Markdown" });
       } else if (r.type === "no_workspace") {
-        await ctx.reply("Нет активной Claude-сессии или выбранного воркспейса. Запусти `claude --channels plugin:mcp-telegram@…` или выбери /ws в MiniApp.");
+        await ctx.reply("Нет активной Claude-сессии или выбранного воркспейса. Запусти `claude --dangerously-load-development-channels plugin:mcp-telegram@…` или выбери /ws в MiniApp.");
       }
       // routed → inbound ушёл в MCP, бот ничего не отвечает
     });
@@ -3798,7 +3798,7 @@ Actions to perform when this skill runs:
    ```
    bun run --cwd <repo>/packages/daemon start
    ```
-   and restart Claude Code with `claude --channels plugin:mcp-telegram@local`.
+   and restart Claude Code with `claude --dangerously-load-development-channels plugin:mcp-telegram@mcp-telegram-local`.
 ```
 
 - [ ] **Step 2: `skills/access/SKILL.md`**
@@ -4073,7 +4073,7 @@ which cloudflared
 bun run --cwd packages/miniapp build
 bun run --cwd packages/daemon start
 ```
-В отдельном терминале: `claude --channels plugin:mcp-telegram@local`. DM боту → pair → Claude видит сообщение.
+В отдельном терминале: `claude --dangerously-load-development-channels plugin:mcp-telegram@mcp-telegram-local`. DM боту → pair → Claude видит сообщение.
 
 - [ ] **Step 3: tag + last commit**
 

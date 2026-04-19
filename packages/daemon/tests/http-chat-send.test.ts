@@ -34,6 +34,7 @@ describe("POST /workspaces/:id/send", () => {
         dispatched.push({ id, text: payload.text });
         return true;
       },
+      uploads: { pathOf: () => null } as never,
     }));
   });
 

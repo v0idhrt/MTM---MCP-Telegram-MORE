@@ -102,6 +102,7 @@ test("E2E: miniapp /send round-trip — WS receives message.appended", async () 
   const httpApp = new Hono().route("/api", chatRoutes({
     db, jwt, messages, toolEvents, dispatcher,
     sendToWorkspace: async () => true,
+    uploads: { pathOf: () => null } as never,
   }));
 
   const wsH = wsHandlers({ db, hub, jwt, onToolCall: async () => {} });

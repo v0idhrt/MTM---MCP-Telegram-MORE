@@ -90,6 +90,14 @@ export interface ListMonitorsResult {
   monitors: Monitor[];
 }
 
+export interface InboundAttachment {
+  file_id: string;
+  path: string;       // server-resolved local path
+  mime?: string;
+  size: number;
+  name?: string;
+}
+
 export interface InboundMessage {
   chat_id: string;
   message_id: number;
@@ -99,6 +107,7 @@ export interface InboundMessage {
   ts: number;
   image_path?: string;         // если photo уже скачана
   attachment_file_id?: string; // для download_attachment
+  attachments?: InboundAttachment[]; // miniapp uploads
   reply_to?: number;
 }
 

@@ -1,0 +1,17 @@
+{
+  "description": "mcp-telegram PreToolUse permission approvals via Telegram",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/pre-tool-use-hook.mjs\"",
+            "timeout": 360
+          }
+        ]
+      }
+    ]
+  }
+}

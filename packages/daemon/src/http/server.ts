@@ -51,6 +51,7 @@ export function buildHttpApp(deps: HttpAppDeps): Hono {
     toolEvents: new ToolEventsRepo(deps.db),
     dispatcher: deps.dispatcher,
     sendToWorkspace: deps.sendToWorkspace,
+    uploads: deps.uploads,
   }));
   app.route("/api", uploadsRoutes({ jwt: deps.jwt, svc: deps.uploads }));
   app.route("/api", filesRoutes({ jwt: deps.jwt, svc: deps.uploads }));

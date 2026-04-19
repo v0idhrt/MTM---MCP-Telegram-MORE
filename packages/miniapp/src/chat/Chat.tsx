@@ -134,6 +134,7 @@ export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
           optimistic={optimisticMap}
           onRetry={send.retry}
           onDiscard={send.discard}
+          fileUrl={(id) => api.fileUrl(id)}
         />
       )}
       <Composer

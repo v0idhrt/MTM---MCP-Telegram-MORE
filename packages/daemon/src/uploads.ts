@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { statSync } from "node:fs";
+import { basename, extname, join } from "node:path";
 import type { Database } from "bun:sqlite";
 
 export interface UploadMeta {
@@ -45,6 +46,28 @@ export class UploadsService {
     return { file_id: id, mime: file.type || null, size: buf.byteLength, name: file.name || null };
   }
 
+  registerExistingFile(opts: {
+    path: string;
+    mime?: string | null;
+    name?: string | null;
+    origin: "tg" | "miniapp" | "agent";
+    workspaceId?: string;
+  }): UploadMeta {
+    const id = randomUUID();
+    const size = statSync(opts.path).size;
+    const mime = opts.mime ?? guessMime(opts.path);
+    const name = opts.name ?? basename(opts.path);
+    this.deps.db.run(
+      `INSERT INTO uploads (file_id, path, mime, size, name, origin, workspace_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id, opts.path, mime, size, name,
+        opts.origin, opts.workspaceId ?? null, Date.now(),
+      ],
+    );
+    return { file_id: id, mime, size, name };
+  }
+
   pathOf(fileId: string): string | null {
     const r = this.deps.db
       .query<{ path: string }, [string]>("SELECT path FROM uploads WHERE file_id = ?")
@@ -59,5 +82,21 @@ export class UploadsService {
       )
       .get(fileId);
     return r ?? null;
+  }
+}
+
+function guessMime(path: string): string | null {
+  const ext = extname(path).toLowerCase();
+  switch (ext) {
+    case ".png": return "image/png";
+    case ".jpg":
+    case ".jpeg": return "image/jpeg";
+    case ".gif": return "image/gif";
+    case ".webp": return "image/webp";
+    case ".mp4": return "video/mp4";
+    case ".pdf": return "application/pdf";
+    case ".txt": return "text/plain";
+    case ".json": return "application/json";
+    default: return null;
   }
 }

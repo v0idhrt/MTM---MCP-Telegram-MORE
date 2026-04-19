@@ -1,5 +1,5 @@
 {
-  "name": "mcp-telegram-local",
+  "name": "local",
   "metadata": {
     "description": "Local marketplace for the mcp-telegram plugin (daemon + MCP server + MiniApp + access skill)."
   },
@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "mcp-telegram",
-      "source": "./",
+      "source": "./plugin",
       "description": "Custom Telegram channel for Claude Code with MiniApp and access skill.",
       "version": "0.0.1",
       "category": "messaging"

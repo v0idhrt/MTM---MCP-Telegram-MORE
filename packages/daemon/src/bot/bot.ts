@@ -16,6 +16,8 @@ import type { MessagesRepo } from "../db/messages";
 import type { InboundRouter } from "./router";
 import { TypingManager } from "./typing";
 import type { ChatDispatcher } from "../chat/dispatcher";
+import type { UploadsService } from "../uploads";
+import type { ChatAttachment } from "@mcp-tg/shared";
 
 const INBOX = `${process.env.HOME}/.mcp-tg/inbox`;
 const MAX_TEXT = 4000;
@@ -25,6 +27,7 @@ export interface TgBotDeps {
   router: InboundRouter;
   messages: MessagesRepo;
   dispatcher: ChatDispatcher;
+  uploads: UploadsService;
 }
 
 export class TgBot {
@@ -129,6 +132,27 @@ export class TgBot {
       });
 
       if (r.type === "routed") {
+        let filesJson: string | undefined;
+        if (imagePath) {
+          try {
+            const meta = this.deps.uploads.registerExistingFile({
+              path: imagePath, origin: "tg", workspaceId: r.workspace_id,
+            });
+            const att: ChatAttachment = { file_id: meta.file_id, size: meta.size };
+            if (meta.mime) att.mime = meta.mime;
+            if (meta.name) att.name = meta.name;
+            filesJson = JSON.stringify([att]);
+          } catch { /* skip */ }
+        }
+        this.deps.dispatcher.recordInbound({
+          workspaceId: r.workspace_id,
+          chatId: String(msg.chat.id),
+          text: msg.text,
+          filesJson,
+          tgMessageId: msg.message_id,
+          source: "tg",
+          replyToTgId: msg.reply_to_message?.message_id,
+        });
         this.typing.start(String(msg.chat.id));
       } else if (r.type === "pairing_code") {
         await ctx.reply(
@@ -274,32 +298,53 @@ export class TgBot {
   async reply(req: ReplyRequest, workspaceId?: string): Promise<ReplyResult> {
     this.typing.stop(req.chat_id);
     const ids: number[] = [];
-    const chatId = Number(req.chat_id);
-    const chunks = chunk(req.text, MAX_TEXT);
-    for (const part of chunks) {
-      const msg = await this.bot.api.sendMessage(
-        chatId,
-        part,
-        req.reply_to
-          ? { reply_parameters: { message_id: req.reply_to } }
-          : undefined,
-      );
-      ids.push(msg.message_id);
+    if (req.chat_id !== "miniapp") {
+      const chatId = Number(req.chat_id);
+      const chunks = chunk(req.text, MAX_TEXT);
+      for (const part of chunks) {
+        const msg = await this.bot.api.sendMessage(
+          chatId,
+          part,
+          req.reply_to
+            ? { reply_parameters: { message_id: req.reply_to } }
+            : undefined,
+        );
+        ids.push(msg.message_id);
+      }
+      for (const f of req.files ?? []) {
+        const ext = f.split(".").pop()?.toLowerCase();
+        const isImg = ["jpg", "jpeg", "png", "gif", "webp"].includes(ext ?? "");
+        const msg = isImg
+          ? await this.bot.api.sendPhoto(chatId, new InputFile(f))
+          : await this.bot.api.sendDocument(chatId, new InputFile(f));
+        ids.push(msg.message_id);
+      }
     }
-    for (const f of req.files ?? []) {
-      const ext = f.split(".").pop()?.toLowerCase();
-      const isImg = ["jpg", "jpeg", "png", "gif", "webp"].includes(ext ?? "");
-      const msg = isImg
-        ? await this.bot.api.sendPhoto(chatId, new InputFile(f))
-        : await this.bot.api.sendDocument(chatId, new InputFile(f));
-      ids.push(msg.message_id);
+    let filesJson: string | undefined;
+    if (workspaceId && req.files?.length) {
+      const attachments: ChatAttachment[] = [];
+      for (const path of req.files) {
+        try {
+          const meta = this.deps.uploads.registerExistingFile({
+            path, origin: "agent", workspaceId,
+          });
+          const att: ChatAttachment = { file_id: meta.file_id, size: meta.size };
+          if (meta.mime) att.mime = meta.mime;
+          if (meta.name) att.name = meta.name;
+          attachments.push(att);
+        } catch {
+          /* skip files that can't be stat'd */
+        }
+      }
+      if (attachments.length > 0) filesJson = JSON.stringify(attachments);
     }
-    if (workspaceId && ids.length > 0) {
+    if (workspaceId) {
       this.deps.dispatcher.recordOutbound({
         workspaceId,
         chatId: req.chat_id,
-        tgMessageId: ids[0]!,
+        tgMessageId: ids[0] ?? 0,
         text: req.text,
+        filesJson,
         agent: req.agent ?? "main",
       });
     }

@@ -10,9 +10,10 @@ export interface MessageBubbleProps {
   status?: "sending" | "failed" | "ok";
   onRetry?: () => void;
   onDiscard?: () => void;
+  fileUrl?: (id: string) => string;
 }
 
-export function MessageBubble({ msg, theme, status, onRetry, onDiscard }: MessageBubbleProps) {
+export function MessageBubble({ msg, theme, status, onRetry, onDiscard, fileUrl }: MessageBubbleProps) {
   const isUser = msg.direction === "inbound";
   return (
     <div style={{
@@ -40,7 +41,7 @@ export function MessageBubble({ msg, theme, status, onRetry, onDiscard }: Messag
         {msg.attachments.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
             {msg.attachments.map((a) => (
-              <AttachmentTile key={a.file_id} att={a} theme={theme} fileUrl={(id) => `/api/files/${id}`} />
+              <AttachmentTile key={a.file_id} att={a} theme={theme} fileUrl={fileUrl ?? ((id) => `/api/files/${id}`)} />
             ))}
           </div>
         )}

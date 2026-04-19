@@ -74,10 +74,24 @@ export function useChatHistory({ api, live, workspaceId }: UseChatHistoryArgs): 
       if (ev.type === "message.appended") {
         const k = ev as never as { kind: "message"|"tool"; message?: ChatMessage; tool_event?: ToolEvent };
         if (k.kind === "message" && k.message) {
-          if (seenMsg.current.has(k.message.id)) return;
-          seenMsg.current.add(k.message.id);
-          if (k.message.correlation_id) seenCorrelation.current.set(k.message.correlation_id, k.message.id);
-          append([{ kind: "message", data: k.message, sortKey: k.message.ts }]);
+          const msg = k.message;
+          if (seenMsg.current.has(msg.id)) return;
+          if (msg.correlation_id) {
+            const tmpId = seenCorrelation.current.get(msg.correlation_id);
+            if (tmpId !== undefined && tmpId < 0) {
+              seenCorrelation.current.set(msg.correlation_id, msg.id);
+              seenMsg.current.add(msg.id);
+              setItems((prev) => resort(prev.map((it) =>
+                it.kind === "message" && it.data.id === tmpId
+                  ? { kind: "message", data: msg, sortKey: msg.ts }
+                  : it,
+              )));
+              return;
+            }
+            seenCorrelation.current.set(msg.correlation_id, msg.id);
+          }
+          seenMsg.current.add(msg.id);
+          append([{ kind: "message", data: msg, sortKey: msg.ts }]);
         } else if (k.kind === "tool" && k.tool_event) {
           if (seenTool.current.has(k.tool_event.id)) return;
           seenTool.current.add(k.tool_event.id);
@@ -124,9 +138,9 @@ export function useChatHistory({ api, live, workspaceId }: UseChatHistoryArgs): 
     const tmpId = seenCorrelation.current.get(correlationId);
     seenCorrelation.current.set(correlationId, real.id);
     seenMsg.current.add(real.id);
-    setItems((prev) => prev.map((it) =>
+    setItems((prev) => resort(prev.map((it) =>
       it.kind === "message" && it.data.id === tmpId ? { kind: "message", data: real, sortKey: real.ts } : it,
-    ));
+    )));
   }, []);
 
   const removeOptimistic = useCallback((correlationId: string) => {
@@ -140,5 +154,9 @@ export function useChatHistory({ api, live, workspaceId }: UseChatHistoryArgs): 
 }
 
 function mergeSorted(a: FeedItem[], b: FeedItem[]): FeedItem[] {
-  return [...a, ...b].sort((x, y) => x.sortKey - y.sortKey);
+  return resort([...a, ...b]);
+}
+
+function resort(items: FeedItem[]): FeedItem[] {
+  return [...items].sort((x, y) => x.sortKey - y.sortKey);
 }

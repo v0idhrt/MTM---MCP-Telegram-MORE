@@ -53,6 +53,27 @@ export const toolSchemas = {
       required: ["file_id"],
     },
   },
+  screenshot: {
+    name: "screenshot",
+    description:
+      "Capture the user's desktop as a PNG on the machine running the daemon. Returns an absolute local path; read it with the standard file-read tool. If `monitor` is provided (id from list_monitors), captures only that monitor; otherwise captures all monitors combined. Supports Linux (grim/scrot/gnome-screenshot), macOS (screencapture), Windows (PowerShell).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        monitor: { type: "string", description: "Monitor id from list_monitors" },
+        agent: { type: "string" },
+      },
+    },
+  },
+  list_monitors: {
+    name: "list_monitors",
+    description:
+      "List attached monitors with id, name, resolution, and primary flag. Use the returned `id` as the `monitor` argument of `screenshot`.",
+    inputSchema: {
+      type: "object",
+      properties: { agent: { type: "string" } },
+    },
+  },
   status: {
     name: "status",
     description:

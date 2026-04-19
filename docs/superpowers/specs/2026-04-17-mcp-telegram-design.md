@@ -88,7 +88,7 @@ interface TunnelProvider {
 
 ### 6.3 Inbound — `--channels` bridge и routing воркспейсов
 
-Используется тот же Claude Code механизм `--channels`, что у офф-плагина. Плагин регистрируется как channel source, пользователь запускает `claude --channels plugin:mcp-telegram@…`, демон получает inbound TG-сообщения и маршрутизирует их в один конкретный workspace (см. ниже); MCP-сервер этой сессии получает WS-пуш и формирует channel-событие стандартного формата.
+Используется тот же Claude Code механизм `--dangerously-load-development-channels`, что у офф-плагина. Плагин регистрируется как channel source, пользователь запускает `claude --dangerously-load-development-channels plugin:mcp-telegram@…`, демон получает inbound TG-сообщения и маршрутизирует их в один конкретный workspace (см. ниже); MCP-сервер этой сессии получает WS-пуш и формирует channel-событие стандартного формата.
 
 **Routing `chat_id → workspace`** (какая из N активных Claude-сессий получает сообщение):
 
@@ -97,7 +97,7 @@ interface TunnelProvider {
   - **В MiniApp**: селектор "Workspace" в шапке — клик меняет `default_workspace`.
   - **В TG-чате**: команда `/ws <workspace-slug>` — то же самое, для сценариев без MiniApp.
   - **Авто**: если активен ровно один workspace, он автоматически становится default'ом.
-- Если сообщение приходит, а `default_workspace` пуст или указывает на offline-воркспейс, бот отвечает: "Нет активной Claude-сессии. Запустите `claude --channels plugin:mcp-telegram@…` или выберите воркспейс в MiniApp."
+- Если сообщение приходит, а `default_workspace` пуст или указывает на offline-воркспейс, бот отвечает: "Нет активной Claude-сессии. Запустите `claude --dangerously-load-development-channels plugin:mcp-telegram@…` или выберите воркспейс в MiniApp."
 - Inbound отправляется только в **один** workspace (broadcast на все — вне MVP).
 
 ## 7. Модель данных (SQLite, `~/.mcp-tg/data.db`)

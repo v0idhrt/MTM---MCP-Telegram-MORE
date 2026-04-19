@@ -18,4 +18,4 @@ Actions to perform when this skill runs:
    ```
    bun run --cwd <repo>/packages/daemon start
    ```
-   and restart Claude Code with `claude --channels plugin:mcp-telegram@local`.
+   and restart Claude Code with `claude --dangerously-load-development-channels plugin:mcp-telegram@mcp-telegram-local`.

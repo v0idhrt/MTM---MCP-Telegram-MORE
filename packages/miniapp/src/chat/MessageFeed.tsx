@@ -14,6 +14,7 @@ export interface MessageFeedProps {
   optimistic: Map<string, "sending">;
   onRetry: (correlationId: string) => void;
   onDiscard: (correlationId: string) => void;
+  fileUrl: (id: string) => string;
 }
 
 export function MessageFeed(props: MessageFeedProps) {
@@ -52,6 +53,7 @@ export function MessageFeed(props: MessageFeedProps) {
               status={status === "ok" ? undefined : status}
               onRetry={corr ? () => props.onRetry(corr) : undefined}
               onDiscard={corr ? () => props.onDiscard(corr) : undefined}
+              fileUrl={props.fileUrl}
             />
           </div>
         );

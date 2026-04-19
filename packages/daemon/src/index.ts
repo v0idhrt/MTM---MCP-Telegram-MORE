@@ -69,7 +69,13 @@ const router = new InboundRouter({
 const toolAllow = new ToolAllowlistRepo(db);
 const approvalsRepo = new ApprovalsRepo(db);
 
-const bot = new TgBot({ botToken: env.botToken, router, messages, dispatcher: chatDispatcher });
+const uploads = new UploadsService({
+  db,
+  dir: `${env.dataDir}/uploads`,
+  maxBytes: 50 * 1024 * 1024,
+});
+
+const bot = new TgBot({ botToken: env.botToken, router, messages, dispatcher: chatDispatcher, uploads });
 
 const approvals = new ApprovalsService({
   cfg,
@@ -90,11 +96,6 @@ bot.registerApprovals(approvals, toolAllow);
 
 const miniappDir = resolve(import.meta.dir, "../../miniapp/dist");
 const adminToken = loadOrCreateAdminToken(env.dataDir);
-const uploads = new UploadsService({
-  db,
-  dir: `${env.dataDir}/uploads`,
-  maxBytes: 50 * 1024 * 1024,
-});
 const httpApp = buildHttpApp({
   db,
   jwt,

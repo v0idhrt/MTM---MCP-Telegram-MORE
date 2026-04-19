@@ -648,7 +648,7 @@ ln -sfn /home/v0idhrt/Documents/projects/mcp_telegram_MORE "$DEST"
 Open `~/.claude/plugins/installed_plugins.json` and add under `.plugins`:
 
 ```json
-"mcp-telegram@local": [
+"mcp-telegram@mcp-telegram-local": [
   {
     "scope": "user",
     "installPath": "/home/v0idhrt/.claude/plugins/cache/local/mcp-telegram/<VERSION>",

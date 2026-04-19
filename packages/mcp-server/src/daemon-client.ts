@@ -3,10 +3,12 @@ import type {
   DownloadRequest,
   EditMessageRequest,
   InboundMessage,
+  ListMonitorsRequest,
   McpHelloPayload,
   McpToDaemonMsg,
   ReactRequest,
   ReplyRequest,
+  ScreenshotRequest,
   StatusEventInput,
 } from "@mcp-tg/shared";
 import { makeBackoff, type Backoff } from "./util/backoff";
@@ -16,6 +18,7 @@ export interface DaemonClientOpts {
   hello: McpHelloPayload;
   onInbound: (inbound: InboundMessage) => void;
   onShutdown?: (reason: string) => void;
+  autoSpawn?: () => boolean;
 }
 
 type ToolPayload = {
@@ -23,6 +26,8 @@ type ToolPayload = {
   edit_message: EditMessageRequest;
   react: ReactRequest;
   download_attachment: DownloadRequest;
+  screenshot: ScreenshotRequest;
+  list_monitors: ListMonitorsRequest;
 };
 
 interface Pending {
@@ -36,6 +41,8 @@ export class DaemonClient {
   private queue: McpToDaemonMsg[] = [];
   private backoff: Backoff = makeBackoff({ baseMs: 1000, capMs: 30_000 });
   private stopped = false;
+  private spawnAttempted = false;
+  private everConnected = false;
 
   constructor(private opts: DaemonClientOpts) {}
 
@@ -46,6 +53,7 @@ export class DaemonClient {
 
     ws.onopen = () => {
       this.backoff.reset();
+      this.everConnected = true;
       this.send({ type: "hello", payload: this.opts.hello });
       const q = this.queue.splice(0);
       for (const m of q) this.send(m);
@@ -63,11 +71,18 @@ export class DaemonClient {
         else p.reject(new Error(msg.error));
       } else if (msg.type === "shutdown") {
         this.opts.onShutdown?.(msg.reason);
+        this.stop();
       }
     };
 
     ws.onclose = () => {
       if (this.stopped) return;
+      if (!this.everConnected && !this.spawnAttempted && this.opts.autoSpawn) {
+        this.spawnAttempted = true;
+        try {
+          this.opts.autoSpawn();
+        } catch {}
+      }
       setTimeout(() => this.connect(), this.backoff.next());
     };
 
@@ -107,11 +122,23 @@ export class DaemonClient {
                   payload: payload as ReactRequest,
                   request_id,
                 } satisfies McpToDaemonMsg)
-              : ({
-                  type: "download_attachment",
-                  payload: payload as DownloadRequest,
-                  request_id,
-                } satisfies McpToDaemonMsg);
+              : type === "download_attachment"
+                ? ({
+                    type: "download_attachment",
+                    payload: payload as DownloadRequest,
+                    request_id,
+                  } satisfies McpToDaemonMsg)
+                : type === "screenshot"
+                  ? ({
+                      type: "screenshot",
+                      payload: payload as ScreenshotRequest,
+                      request_id,
+                    } satisfies McpToDaemonMsg)
+                  : ({
+                      type: "list_monitors",
+                      payload: payload as ListMonitorsRequest,
+                      request_id,
+                    } satisfies McpToDaemonMsg);
       this.send(msg);
     });
   }

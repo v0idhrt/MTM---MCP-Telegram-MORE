@@ -7,7 +7,8 @@ import { WorkspacesRepo } from "../db/workspaces";
 import { jwtAuth } from "./middleware";
 import { rowToMessage } from "../chat/dispatcher";
 import type { ChatDispatcher } from "../chat/dispatcher";
-import type { ChatAttachment, InboundMessage, ToolEvent } from "@mcp-tg/shared";
+import type { ChatAttachment, InboundAttachment, InboundMessage, ToolEvent } from "@mcp-tg/shared";
+import type { UploadsService } from "../uploads";
 
 export interface ChatRoutesDeps {
   db: Database;
@@ -16,6 +17,7 @@ export interface ChatRoutesDeps {
   toolEvents: ToolEventsRepo;
   dispatcher: ChatDispatcher;
   sendToWorkspace: (workspaceId: string, payload: InboundMessage) => Promise<boolean>;
+  uploads: UploadsService;
 }
 
 function toolRowToEvent(r: ToolEventRow): ToolEvent {
@@ -73,12 +75,26 @@ export function chatRoutes(deps: ChatRoutesDeps): Hono {
       source: "miniapp",
       correlationId: body.correlation_id,
     });
+    let inboundAttachments: InboundAttachment[] | undefined;
+    if (body.attachments?.length) {
+      const out: InboundAttachment[] = [];
+      for (const a of body.attachments) {
+        const path = deps.uploads.pathOf(a.file_id);
+        if (!path) continue;
+        const item: InboundAttachment = { file_id: a.file_id, path, size: a.size };
+        if (a.mime !== undefined) item.mime = a.mime;
+        if (a.name !== undefined) item.name = a.name;
+        out.push(item);
+      }
+      if (out.length > 0) inboundAttachments = out;
+    }
     await deps.sendToWorkspace(id, {
       chat_id: row.chat_id,
       message_id: row.id,
       user_id: 0,
       text: row.text ?? undefined,
       ts: row.created_at,
+      attachments: inboundAttachments,
     });
     return c.json({ id: row.id, ts: row.created_at });
   });
