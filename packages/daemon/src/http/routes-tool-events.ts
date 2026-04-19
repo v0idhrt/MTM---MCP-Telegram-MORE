@@ -34,6 +34,29 @@ function parentAgent(payload: HookEventPayload): string {
   return shortAgent(p);
 }
 
+function buildAgentStateSnapshot(
+  workspaceId: string,
+  sessions: AgentSessionsRepo,
+  activeTool: { sessionId: string; toolName: string; argsSummary: string | null; startedAt: number } | null,
+) {
+  return {
+    workspace_id: workspaceId,
+    active_sessions: sessions.listActive(workspaceId).map((s) => {
+      const current =
+        activeTool && s.session_id === activeTool.sessionId
+          ? { tool_name: activeTool.toolName, args_summary: activeTool.argsSummary, started_at: activeTool.startedAt }
+          : null;
+      return {
+        agent: s.agent,
+        agent_label: s.agent_label,
+        parent_agent: s.parent_agent,
+        started_at: s.started_at,
+        current_tool: current,
+      };
+    }),
+  };
+}
+
 export function toolEventsRoutes(deps: ToolEventsRoutesDeps): Hono {
   const app = new Hono();
   const workspaces = new WorkspacesRepo(deps.db);
@@ -49,6 +72,9 @@ export function toolEventsRoutes(deps: ToolEventsRoutesDeps): Hono {
       if (!body.event || !body.workspace_slug || !body.session_id) {
         return c.json({ error: "bad request" }, 400);
       }
+      if (body.event !== "PreToolUse" && body.event !== "PostToolUse" && body.event !== "SubagentStop") {
+        return c.json({ error: "unknown event" }, 400);
+      }
       const ws = workspaces.getById(body.workspace_slug);
       if (!ws) return c.json({ error: "not found" }, 404);
 
@@ -62,16 +88,7 @@ export function toolEventsRoutes(deps: ToolEventsRoutesDeps): Hono {
           body.stop_reason ?? "success",
           body.total_tool_calls ?? 0,
         );
-        deps.hub.broadcastAgentState(ws.id, {
-          workspace_id: ws.id,
-          active_sessions: deps.sessions.listActive(ws.id).map((s) => ({
-            agent: s.agent,
-            agent_label: s.agent_label,
-            parent_agent: s.parent_agent,
-            started_at: s.started_at,
-            current_tool: null,
-          })),
-        });
+        deps.hub.broadcastAgentState(ws.id, buildAgentStateSnapshot(ws.id, deps.sessions, null));
         return c.body(null, 204);
       }
 
@@ -145,26 +162,21 @@ export function toolEventsRoutes(deps: ToolEventsRoutesDeps): Hono {
         created_at: row.created_at,
       });
 
-      deps.hub.broadcastAgentState(ws.id, {
-        workspace_id: ws.id,
-        active_sessions: deps.sessions.listActive(ws.id).map((s) => {
-          const current =
-            phase === "start" && s.session_id === body.session_id
-              ? {
-                  tool_name: row.tool_name,
-                  args_summary: row.args_summary,
-                  started_at: row.created_at,
-                }
-              : null;
-          return {
-            agent: s.agent,
-            agent_label: s.agent_label,
-            parent_agent: s.parent_agent,
-            started_at: s.started_at,
-            current_tool: current,
-          };
-        }),
-      });
+      deps.hub.broadcastAgentState(
+        ws.id,
+        buildAgentStateSnapshot(
+          ws.id,
+          deps.sessions,
+          phase === "start"
+            ? {
+                sessionId: body.session_id,
+                toolName: row.tool_name,
+                argsSummary: row.args_summary,
+                startedAt: row.created_at,
+              }
+            : null,
+        ),
+      );
 
       return c.body(null, 204);
     });

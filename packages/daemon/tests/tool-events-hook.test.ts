@@ -168,3 +168,16 @@ test("route disabled when hookToken is null", async () => {
   const res = await post(app, { event: "PreToolUse", workspace_slug: "ws-1" }, "anything");
   expect(res.status).toBe(404);
 });
+
+test("unknown event kind returns 400", async () => {
+  const { app } = setup();
+  const res = await post(app, {
+    event: "ProgressToolUse",
+    workspace_slug: "ws-1",
+    session_id: "s",
+    tool_name: "Bash",
+    tool_use_id: "t1",
+    tool_input: { command: "ls" },
+  });
+  expect(res.status).toBe(400);
+});
