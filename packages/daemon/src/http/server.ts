@@ -13,6 +13,7 @@ import { miniApprovalsRoutes } from "./routes-approvals-mini";
 import { chatRoutes } from "./routes-chat";
 import { uploadsRoutes } from "./routes-uploads";
 import { filesRoutes } from "./routes-files";
+import { statusSummaryRoutes } from "./routes-status-summary";
 import { MessagesRepo } from "../db/messages";
 import { ToolEventsRepo } from "../db/tool-events";
 import type { ChatDispatcher } from "../chat/dispatcher";
@@ -45,6 +46,14 @@ export function buildHttpApp(deps: HttpAppDeps): Hono {
   const app = new Hono();
   app.route("/api", authRoutes({ db: deps.db, jwt: deps.jwt, botToken: deps.botToken }));
   app.route("/api", workspacesRoutes(deps.db, deps.jwt));
+  app.route(
+    "/api",
+    statusSummaryRoutes({
+      db: deps.db,
+      jwt: deps.jwt,
+      tunnelState: deps.tunnelState,
+    }),
+  );
   app.route("/api", chatRoutes({
     db: deps.db,
     jwt: deps.jwt,
