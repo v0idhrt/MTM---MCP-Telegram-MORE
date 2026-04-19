@@ -46,7 +46,7 @@ export function App() {
       <main style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
         {tab === "status" && <Status api={api} live={live} />}
         {tab === "chat" && <Chat api={api} live={live} />}
-        {tab === "tasks" && <Tasks />}
+        {tab === "tasks" && <Tasks api={api} live={live} />}
       </main>
     </Shell>
   );
