@@ -1,6 +1,7 @@
 import type { ChatMessage } from "@mcp-tg/shared";
 import { AgentPill } from "./AgentPill";
 import { AttachmentTile } from "./AttachmentTile";
+import { MarkdownView } from "./MarkdownView";
 import type { ChatTheme } from "./lib/theme";
 
 export interface MessageBubbleProps {
@@ -29,9 +30,13 @@ export function MessageBubble({ msg, theme, status, onRetry, onDiscard }: Messag
         opacity: status === "sending" ? 0.6 : 1,
       }}>
         {!isUser && <AgentPill agent={msg.agent} />}
-        <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 13, lineHeight: 1.4 }}>
-          {msg.text}
-        </div>
+        {isUser ? (
+          <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 13, lineHeight: 1.4 }}>
+            {msg.text}
+          </div>
+        ) : msg.text ? (
+          <MarkdownView source={msg.text} />
+        ) : null}
         {msg.attachments.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
             {msg.attachments.map((a) => (
