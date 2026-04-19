@@ -184,5 +184,27 @@ export function toolEventsRoutes(deps: ToolEventsRoutesDeps): Hono {
     app.post("/hook/tool-events", (c) => c.json({ error: "not found" }, 404));
   }
 
+  app.get("/workspaces/:id/agent-sessions", jwtAuth(deps.jwt), (c) => {
+    const id = c.req.param("id");
+    if (!workspaces.getById(id)) return c.json({ error: "not found" }, 404);
+    const active = c.req.query("active") === "true";
+    const sessions = active
+      ? deps.sessions.listActive(id)
+      : [];
+    return c.json({ sessions });
+  });
+
+  app.get("/workspaces/:id/tool-events", jwtAuth(deps.jwt), (c) => {
+    const id = c.req.param("id");
+    if (!workspaces.getById(id)) return c.json({ error: "not found" }, 404);
+    const agent = c.req.query("agent");
+    const limit = Math.min(parseInt(c.req.query("limit") ?? "50", 10), 200);
+    const cursor = c.req.query("cursor") ?? null;
+    const page = agent
+      ? deps.tools.listByAgent(id, agent, cursor, limit)
+      : deps.tools.page(id, cursor, limit);
+    return c.json({ events: page.items, next_cursor: page.next_cursor });
+  });
+
   return app;
 }
