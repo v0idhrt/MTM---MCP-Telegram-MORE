@@ -42,7 +42,7 @@ export function App() {
         ))}
       </nav>
       {tab === "status" && <Status api={api} live={live} />}
-      {tab === "chat" && <Chat />}
+      {tab === "chat" && <Chat api={api} live={live} />}
       {tab === "tasks" && <Tasks />}
     </div>
   );
