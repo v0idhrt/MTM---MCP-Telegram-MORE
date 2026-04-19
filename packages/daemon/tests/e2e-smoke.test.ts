@@ -1,14 +1,22 @@
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
+import type { ServerWebSocket } from "bun";
+import { Hono } from "hono";
 import type { DaemonToMcpMsg, DaemonToMiniMsg } from "@mcp-tg/shared";
 import { runMigrations } from "../src/db/migrations";
 import { AllowlistRepo } from "../src/db/allowlist";
 import { WorkspacesRepo } from "../src/db/workspaces";
 import { ConfigRepo } from "../src/db/config";
+import { MessagesRepo } from "../src/db/messages";
+import { ToolEventsRepo } from "../src/db/tool-events";
 import { WsHub } from "../src/ws/hub";
 import { InboundRouter } from "../src/bot/router";
 import { PairingService } from "../src/pairing";
 import { StatusEventsRepo } from "../src/db/status-events";
+import { JwtService } from "../src/auth/jwt";
+import { ChatDispatcher } from "../src/chat/dispatcher";
+import { chatRoutes } from "../src/http/routes-chat";
+import { wsHandlers, type WsCtx } from "../src/ws/routes";
 
 test("E2E: inbound → router → hub → mcp receives", async () => {
   const db = new Database(":memory:");
@@ -70,4 +78,105 @@ test("E2E: status event propagates from hub to miniapp subscriber", async () => 
   const first = received[0]!;
   expect(first.type).toBe("status_event");
   if (first.type === "status_event") expect(first.event.title).toBe("hello");
+});
+
+test("E2E: miniapp /send round-trip — WS receives message.appended", async () => {
+  const db = new Database(":memory:");
+  runMigrations(db);
+  const ws = new WorkspacesRepo(db);
+  ws.upsertOnConnect({
+    id: "wsm",
+    name: "wsm",
+    projectPath: "/wsm",
+    sessionToken: "t",
+  });
+
+  const jwt = new JwtService("e2e-secret");
+  const token = await jwt.sign({ user_id: 1, role: "user" });
+
+  const messages = new MessagesRepo(db);
+  const toolEvents = new ToolEventsRepo(db);
+  const hub = new WsHub();
+  const dispatcher = new ChatDispatcher({ messages, hub });
+
+  const httpApp = new Hono().route("/api", chatRoutes({
+    db, jwt, messages, toolEvents, dispatcher,
+    sendToWorkspace: async () => true,
+  }));
+
+  const wsH = wsHandlers({ db, hub, jwt, onToolCall: async () => {} });
+
+  const server = Bun.serve<WsCtx, never>({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(req, srv) {
+      const u = new URL(req.url);
+      if (u.pathname === "/ws") {
+        const up = await wsH.upgrade(req);
+        if (!up) return new Response("bad request", { status: 400 });
+        if (srv.upgrade(req, { data: up.ctx })) {
+          return undefined as unknown as Response;
+        }
+        return new Response("upgrade failed", { status: 426 });
+      }
+      return httpApp.fetch(req);
+    },
+    websocket: {
+      open(s: ServerWebSocket<WsCtx>) { wsH.open(s); },
+      async message(s: ServerWebSocket<WsCtx>, data: string | Buffer) { await wsH.message(s, data); },
+      close(s: ServerWebSocket<WsCtx>) { wsH.close(s); },
+    },
+  });
+
+  try {
+    const port = server.port;
+    const wsUrl = `ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}&workspace=wsm`;
+    const received: DaemonToMiniMsg[] = [];
+
+    const opened = new Promise<WebSocket>((resolve, reject) => {
+      const sock = new WebSocket(wsUrl);
+      sock.onopen = () => resolve(sock);
+      sock.onerror = (e) => reject(e);
+      sock.onmessage = (ev) => {
+        received.push(JSON.parse(String(ev.data)) as DaemonToMiniMsg);
+      };
+    });
+    const sock = await opened;
+
+    const got = new Promise<DaemonToMiniMsg>((resolve, reject) => {
+      const tm = setTimeout(() => reject(new Error("timeout")), 1000);
+      const tick = () => {
+        const found = received.find((m) => (m as { type?: string }).type === "message.appended");
+        if (found) {
+          clearTimeout(tm);
+          resolve(found);
+        } else {
+          setTimeout(tick, 10);
+        }
+      };
+      tick();
+    });
+
+    const res = await fetch(`http://127.0.0.1:${port}/api/workspaces/wsm/send`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ text: "hi", correlation_id: "e2e-1" }),
+    });
+    expect(res.status).toBe(200);
+
+    const ev = await got;
+    expect(ev.type).toBe("message.appended");
+    if (ev.type === "message.appended" && ev.kind === "message") {
+      expect(ev.message.text).toBe("hi");
+      expect(ev.message.workspace_id).toBe("wsm");
+    }
+
+    sock.close();
+  } finally {
+    server.stop(true);
+    db.close();
+  }
 });
