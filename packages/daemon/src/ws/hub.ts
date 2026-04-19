@@ -4,6 +4,7 @@ import type {
   DaemonToMiniMsg,
   InboundMessage,
   StatusEventRecord,
+  TaskSnapshot,
   WorkspaceSummary,
 } from "@mcp-tg/shared";
 
@@ -84,6 +85,13 @@ export class WsHub {
     const subs = this.mini.get(workspaceId);
     if (!subs) return;
     const msg: DaemonToMiniMsg = { type: "status_event", workspace_id: workspaceId, event };
+    for (const s of subs) s(msg);
+  }
+
+  broadcastTasks(workspaceId: string, snapshot: TaskSnapshot): void {
+    const subs = this.mini.get(workspaceId);
+    if (!subs) return;
+    const msg: DaemonToMiniMsg = { type: "tasks_update", workspace_id: workspaceId, snapshot };
     for (const s of subs) s(msg);
   }
 

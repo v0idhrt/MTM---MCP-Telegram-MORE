@@ -82,3 +82,20 @@ describe("WsHub.broadcastChatEvent", () => {
     expect(other.length).toBe(0);
   });
 });
+
+test("broadcastTasks forwards tasks_update to miniapp subscribers", () => {
+  const hub = new WsHub();
+  const received: unknown[] = [];
+  const sub = hub.addMiniappSubscriber("ws-1", (m) => received.push(m));
+  hub.broadcastTasks("ws-1", {
+    workspace_id: "ws-1",
+    tasks: [{ id: "a", subject: "s", status: "pending" }],
+    updated_at: 1_700_000_000_000,
+  });
+  sub.close();
+  expect(received.length).toBe(1);
+  const msg = received[0] as { type: string; workspace_id: string; snapshot: { tasks: unknown[] } };
+  expect(msg.type).toBe("tasks_update");
+  expect(msg.workspace_id).toBe("ws-1");
+  expect(msg.snapshot.tasks.length).toBe(1);
+});
