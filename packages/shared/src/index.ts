@@ -1,11 +1,11 @@
 export * from "./status";
 export * from "./protocol";
 export * from "./chat";
-// Re-export tool-events types explicitly to avoid ToolEvent collision with chat.ts
+// Re-export tool-events types (ToolEvent is now the DB-level type; chat path uses ChatToolEvent)
 export type {
   ToolPhase,
   HookEventKind,
-  ToolEvent as DatabaseToolEvent,
+  ToolEvent,
   AgentSession,
   ActiveAgentEntry,
   AgentStateSnapshot,

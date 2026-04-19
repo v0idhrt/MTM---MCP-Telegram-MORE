@@ -1,9 +1,9 @@
-import type { ToolEvent } from "@mcp-tg/shared";
+import type { ChatToolEvent } from "@mcp-tg/shared";
 import { AgentPill } from "./AgentPill";
 import type { ChatTheme } from "./lib/theme";
 
 export interface ToolChipProps {
-  tool: ToolEvent;
+  tool: ChatToolEvent;
   theme: ChatTheme;
   onClick?: () => void;
 }

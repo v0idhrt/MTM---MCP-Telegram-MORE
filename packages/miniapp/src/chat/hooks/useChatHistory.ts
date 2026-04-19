@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import type { ApiClient } from "../../lib/api";
 import type { LiveClient } from "../../lib/ws";
-import type { ChatMessage, ToolEvent } from "@mcp-tg/shared";
+import type { ChatMessage, ChatToolEvent } from "@mcp-tg/shared";
 
 export type FeedItem =
   | { kind: "message"; data: ChatMessage; sortKey: number }
-  | { kind: "tool"; data: ToolEvent; sortKey: number };
+  | { kind: "tool"; data: ChatToolEvent; sortKey: number };
 
 export interface UseChatHistoryArgs {
   api: ApiClient;
@@ -72,7 +72,7 @@ export function useChatHistory({ api, live, workspaceId }: UseChatHistoryArgs): 
       const ev = m as { type?: string; workspace_id?: string };
       if (ev.workspace_id !== workspaceId) return;
       if (ev.type === "message.appended") {
-        const k = ev as never as { kind: "message"|"tool"; message?: ChatMessage; tool_event?: ToolEvent };
+        const k = ev as never as { kind: "message"|"tool"; message?: ChatMessage; tool_event?: ChatToolEvent };
         if (k.kind === "message" && k.message) {
           const msg = k.message;
           if (seenMsg.current.has(msg.id)) return;

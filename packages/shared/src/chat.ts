@@ -26,7 +26,7 @@ export const ChatMessageSchema = v.object({
 });
 export type ChatMessage = v.InferOutput<typeof ChatMessageSchema>;
 
-export const ToolEventSchema = v.object({
+export const ChatToolEventSchema = v.object({
   id: v.number(),
   workspace_id: v.string(),
   correlation_id: v.nullable(v.string()),
@@ -39,7 +39,7 @@ export const ToolEventSchema = v.object({
   detail: v.nullable(v.string()),
   ts: v.number(),
 });
-export type ToolEvent = v.InferOutput<typeof ToolEventSchema>;
+export type ChatToolEvent = v.InferOutput<typeof ChatToolEventSchema>;
 
 export const ApprovalPromptSchema = v.object({
   id: v.string(),
@@ -53,7 +53,7 @@ export type ApprovalPrompt = v.InferOutput<typeof ApprovalPromptSchema>;
 
 export const ChatPageSchema = v.object({
   messages: v.array(ChatMessageSchema),
-  tool_events: v.array(ToolEventSchema),
+  tool_events: v.array(ChatToolEventSchema),
   next_cursor: v.nullable(v.string()),
 });
 export type ChatPage = v.InferOutput<typeof ChatPageSchema>;
@@ -69,7 +69,7 @@ export const ChatWsEventSchema = v.variant("type", [
     type: v.literal("message.appended"),
     workspace_id: v.string(),
     kind: v.literal("tool"),
-    tool_event: ToolEventSchema,
+    tool_event: ChatToolEventSchema,
   }),
   v.object({
     type: v.literal("message.updated"),

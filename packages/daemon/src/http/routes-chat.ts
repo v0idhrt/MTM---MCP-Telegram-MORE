@@ -7,7 +7,7 @@ import { WorkspacesRepo } from "../db/workspaces";
 import { jwtAuth } from "./middleware";
 import { rowToMessage } from "../chat/dispatcher";
 import type { ChatDispatcher } from "../chat/dispatcher";
-import type { ChatAttachment, InboundAttachment, InboundMessage, ToolEvent } from "@mcp-tg/shared";
+import type { ChatAttachment, ChatToolEvent, InboundAttachment, InboundMessage } from "@mcp-tg/shared";
 import type { UploadsService } from "../uploads";
 
 export interface ChatRoutesDeps {
@@ -20,7 +20,7 @@ export interface ChatRoutesDeps {
   uploads: UploadsService;
 }
 
-function toolRowToEvent(r: ToolEventRow): ToolEvent {
+function toolRowToEvent(r: ToolEventRow): ChatToolEvent {
   return {
     id: r.id,
     workspace_id: r.workspace_id,
