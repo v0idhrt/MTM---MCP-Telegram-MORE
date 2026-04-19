@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { ApiClient } from "./lib/api";
 import { LiveClient } from "./lib/ws";
 import { useAuth } from "./lib/useAuth";
+import { useApprovals } from "./chat/hooks/useApprovals";
 import { Status } from "./tabs/Status";
 import { Chat } from "./tabs/Chat";
 import { Tasks } from "./tabs/Tasks";
@@ -12,6 +13,8 @@ export function App() {
   const live = useMemo(() => new LiveClient(base), [base]);
   const { status, error } = useAuth(api);
   const [tab, setTab] = useState<"status" | "chat" | "tasks">("status");
+  const approvals = useApprovals(api, live);
+  const pendingCount = approvals.pending.length;
 
   if (status === "loading") {
     return <div style={{ padding: 16 }}>Авторизация…</div>;
@@ -37,7 +40,7 @@ export function App() {
               fontWeight: tab === t ? 600 : 400,
             }}
           >
-            {t === "status" ? "Status" : t === "chat" ? "Chat" : "Tasks"}
+            {t === "status" ? `Status${pendingCount ? ` (${pendingCount})` : ""}` : t === "chat" ? "Chat" : "Tasks"}
           </button>
         ))}
       </nav>

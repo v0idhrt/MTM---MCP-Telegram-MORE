@@ -4,11 +4,13 @@ import type { ApiClient } from "../lib/api";
 import type { LiveClient } from "../lib/ws";
 import { useChatHistory } from "./hooks/useChatHistory";
 import { useChatSend } from "./hooks/useChatSend";
+import { useApprovals } from "./hooks/useApprovals";
 import { useChatTheme } from "./lib/theme";
 import { MessageFeed } from "./MessageFeed";
 import { LivePill } from "./LivePill";
 import { Composer } from "./Composer";
 import { AttachmentTile } from "./AttachmentTile";
+import { ApprovalCard } from "./ApprovalCard";
 import { WorkspaceSelector } from "../ui/WorkspaceSelector";
 
 export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
@@ -45,6 +47,8 @@ export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
     replaceOptimistic: history.replaceOptimistic,
     removeOptimistic: history.removeOptimistic,
   });
+
+  const approvals = useApprovals(api, live);
 
   const [pending, setPending] = useState<ChatAttachment[]>([]);
   const [progress, setProgress] = useState<Record<string, number>>({});
@@ -88,6 +92,15 @@ export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
         />
       </div>
       <LivePill event={livePillEvent} theme={theme} />
+      {approvals.pending.map((p) => (
+        <ApprovalCard
+          key={p.id}
+          prompt={p}
+          theme={theme}
+          onAllow={() => void approvals.decide(p.id, "allow")}
+          onDeny={() => void approvals.decide(p.id, "deny")}
+        />
+      ))}
       <MessageFeed
         items={history.items}
         theme={theme}
