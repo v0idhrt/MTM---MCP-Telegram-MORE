@@ -1,4 +1,6 @@
-import { Bot, InputFile } from "grammy";
+import { Bot, type Context, InlineKeyboard, InputFile } from "grammy";
+import type { ApprovalsService } from "../approvals";
+import type { ToolAllowlistRepo } from "../db/tool-allowlist";
 import { mkdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -12,6 +14,8 @@ import type {
 } from "@mcp-tg/shared";
 import type { MessagesRepo } from "../db/messages";
 import type { InboundRouter } from "./router";
+import { TypingManager } from "./typing";
+import type { ChatDispatcher } from "../chat/dispatcher";
 
 const INBOX = `${process.env.HOME}/.mcp-tg/inbox`;
 const MAX_TEXT = 4000;
@@ -20,14 +24,51 @@ export interface TgBotDeps {
   botToken: string;
   router: InboundRouter;
   messages: MessagesRepo;
+  dispatcher: ChatDispatcher;
 }
 
 export class TgBot {
   readonly bot: Bot;
+  private typing: TypingManager;
+  private approvals?: ApprovalsService;
+  private toolAllow?: ToolAllowlistRepo;
 
   constructor(private deps: TgBotDeps) {
     this.bot = new Bot(deps.botToken);
+    this.typing = new TypingManager(this.bot.api);
     this.registerHandlers();
+  }
+
+  registerApprovals(svc: ApprovalsService, toolAllow?: ToolAllowlistRepo): void {
+    this.approvals = svc;
+    this.toolAllow = toolAllow;
+    this.bot.on("callback_query:data", async (ctx) => {
+      const data = ctx.callbackQuery.data;
+      if (data.startsWith("ap:")) {
+        await this.approvals?.handleCallback(data, async (text) => {
+          try {
+            await ctx.answerCallbackQuery({ text });
+          } catch {
+            /* ignore */
+          }
+        });
+      } else if (data.startsWith("al_rm:")) {
+        const id = Number(data.slice("al_rm:".length));
+        if (this.toolAllow && Number.isFinite(id)) {
+          this.toolAllow.remove(id);
+        }
+        try {
+          await ctx.answerCallbackQuery({ text: "removed" });
+        } catch {
+          /* ignore */
+        }
+        try {
+          await ctx.editMessageText("✅ Удалено. Обнови списком /allowlist.");
+        } catch {
+          /* ignore */
+        }
+      }
+    });
   }
 
   private registerHandlers(): void {
@@ -35,6 +76,27 @@ export class TgBot {
       const msg = ctx.message;
       if (!msg.from) return;
       const user = { id: msg.from.id, username: msg.from.username };
+
+      if (msg.text && (msg.text === "/allowlist" || msg.text.startsWith("/allowlist "))) {
+        await this.handleAllowlistCommand(ctx);
+        return;
+      }
+      if (msg.text && (msg.text === "/approvals" || msg.text.startsWith("/approvals "))) {
+        await this.handleApprovalsCommand(ctx, msg.text);
+        return;
+      }
+      if (msg.text && (msg.text === "/allow" || msg.text.startsWith("/allow "))) {
+        await this.handleAllowDenyCommand(ctx, msg.text, "allow");
+        return;
+      }
+      if (msg.text && (msg.text === "/deny" || msg.text.startsWith("/deny "))) {
+        await this.handleAllowDenyCommand(ctx, msg.text, "deny");
+        return;
+      }
+      if (msg.text && (msg.text === "/yolo" || msg.text.startsWith("/yolo "))) {
+        await this.handleYoloCommand(ctx, msg.text);
+        return;
+      }
 
       let imagePath: string | undefined;
       let attachmentFileId: string | undefined;
@@ -66,7 +128,9 @@ export class TgBot {
         reply_to: msg.reply_to_message?.message_id,
       });
 
-      if (r.type === "pairing_code") {
+      if (r.type === "routed") {
+        this.typing.start(String(msg.chat.id));
+      } else if (r.type === "pairing_code") {
         await ctx.reply(
           `Привет! Чтобы получить доступ, выполни в Claude Code: /mcp-telegram:access pair ${r.code}`,
         );
@@ -81,13 +145,134 @@ export class TgBot {
         });
       } else if (r.type === "no_workspace") {
         await ctx.reply(
-          "Нет активной Claude-сессии или выбранного воркспейса. Запусти `claude --channels plugin:mcp-telegram@…` или выбери /ws в MiniApp.",
+          "Нет активной Claude-сессии или выбранного воркспейса. Запусти `claude --dangerously-load-development-channels plugin:mcp-telegram@…` или выбери /ws в MiniApp.",
         );
       }
     });
   }
 
-  async reply(req: ReplyRequest): Promise<ReplyResult> {
+  private async handleAllowlistCommand(ctx: Context): Promise<void> {
+    if (!this.toolAllow) {
+      await ctx.reply("tool allowlist недоступен");
+      return;
+    }
+    const entries = this.toolAllow.list();
+    if (entries.length === 0) {
+      await ctx.reply("Список пуст. Решения из TG-подтверждений с «always» попадают сюда.");
+      return;
+    }
+    const kb = new InlineKeyboard();
+    const lines = entries.map((e, i) => {
+      kb.text(
+        `🗑 ${e.decision} ${e.tool_pattern}${e.input_pattern ? "*" : ""}`,
+        `al_rm:${e.id}`,
+      );
+      if ((i + 1) % 2 === 0) kb.row();
+      const inputHint = e.input_pattern ? ` | contains: \`${e.input_pattern}\`` : "";
+      return `${e.decision === "allow" ? "✅" : "❌"} \`${e.tool_pattern}\`${inputHint}`;
+    });
+    await ctx.reply(`*Tool allowlist*\n\n${lines.join("\n")}`, {
+      parse_mode: "Markdown",
+      reply_markup: kb,
+    });
+  }
+
+  private async handleAllowDenyCommand(
+    ctx: Context,
+    text: string,
+    decision: "allow" | "deny",
+  ): Promise<void> {
+    if (!this.toolAllow) {
+      await ctx.reply("tool allowlist недоступен");
+      return;
+    }
+    const body = text.slice(decision === "allow" ? "/allow".length : "/deny".length).trim();
+    if (!body) {
+      await ctx.reply(
+        `Использование:\n\`/${decision} <tool>\` — напр. \`/${decision} Bash\`\n\`/${decision} <tool> <substring>\` — матч по подстроке в JSON аргументов, напр. \`/${decision} Bash git status\``,
+        { parse_mode: "Markdown" },
+      );
+      return;
+    }
+    const sp = body.indexOf(" ");
+    const tool = sp === -1 ? body : body.slice(0, sp);
+    const pattern = sp === -1 ? null : body.slice(sp + 1).trim() || null;
+    this.toolAllow.add(tool, pattern, decision);
+    const patLine = pattern ? ` | contains: \`${pattern}\`` : "";
+    await ctx.reply(
+      `${decision === "allow" ? "✅" : "❌"} Добавил: \`${tool}\`${patLine} → *${decision}*`,
+      { parse_mode: "Markdown" },
+    );
+  }
+
+  private async handleYoloCommand(ctx: Context, text: string): Promise<void> {
+    if (!this.approvals) {
+      await ctx.reply("approvals недоступны");
+      return;
+    }
+    const arg = text.slice("/yolo".length).trim();
+    if (arg === "on") {
+      this.approvals.setYolo(true);
+      await ctx.reply(
+        "🤠 YOLO: *ON*. Все тулы разрешены автоматически.\n_Подумай дважды._",
+        { parse_mode: "Markdown" },
+      );
+      return;
+    }
+    if (arg === "off") {
+      this.approvals.setYolo(false);
+      await ctx.reply("✋ YOLO: *OFF*. Approvals работают нормально.", {
+        parse_mode: "Markdown",
+      });
+      return;
+    }
+    const state = this.approvals.yolo() ? "ON" : "OFF";
+    await ctx.reply(
+      `YOLO: *${state}*\n\n\`/yolo on\` — разрешить всё\n\`/yolo off\` — вернуть approvals`,
+      { parse_mode: "Markdown" },
+    );
+  }
+
+  private async handleApprovalsCommand(ctx: Context, text: string): Promise<void> {
+    if (!this.approvals) {
+      await ctx.reply("approvals недоступны");
+      return;
+    }
+    const arg = text.slice("/approvals".length).trim();
+    if (arg === "on") {
+      this.approvals.setEnabled(true);
+      await ctx.reply("✅ Approvals через TG: ON");
+      return;
+    }
+    if (arg === "off") {
+      this.approvals.setEnabled(false);
+      await ctx.reply("❌ Approvals через TG: OFF");
+      return;
+    }
+    if (arg === "preview full") {
+      this.approvals.setPreviewMode("full");
+      await ctx.reply("📄 Preview: *full* (всегда показывать полный ввод)", {
+        parse_mode: "Markdown",
+      });
+      return;
+    }
+    if (arg === "preview compact") {
+      this.approvals.setPreviewMode("compact");
+      await ctx.reply("📄 Preview: *compact* (обрезать длинный ввод, кнопка «Full»)", {
+        parse_mode: "Markdown",
+      });
+      return;
+    }
+    const state = this.approvals.enabled() ? "ON" : "OFF";
+    const preview = this.approvals.previewMode();
+    await ctx.reply(
+      `Approvals через TG: *${state}*\nPreview: *${preview}*\n\nКоманды:\n\`/approvals on\` — включить\n\`/approvals off\` — выключить\n\`/approvals preview full\` — всегда полный ввод\n\`/approvals preview compact\` — кнопка «Full» для длинных\n\`/allowlist\` — список правил\n\`/allow <tool> [substr]\`, \`/deny <tool> [substr]\` — правила вручную`,
+      { parse_mode: "Markdown" },
+    );
+  }
+
+  async reply(req: ReplyRequest, workspaceId?: string): Promise<ReplyResult> {
+    this.typing.stop(req.chat_id);
     const ids: number[] = [];
     const chatId = Number(req.chat_id);
     const chunks = chunk(req.text, MAX_TEXT);
@@ -109,10 +294,20 @@ export class TgBot {
         : await this.bot.api.sendDocument(chatId, new InputFile(f));
       ids.push(msg.message_id);
     }
+    if (workspaceId && ids.length > 0) {
+      this.deps.dispatcher.recordOutbound({
+        workspaceId,
+        chatId: req.chat_id,
+        tgMessageId: ids[0]!,
+        text: req.text,
+        agent: req.agent ?? "main",
+      });
+    }
     return { message_ids: ids };
   }
 
   async edit(req: EditMessageRequest): Promise<void> {
+    this.typing.stop(req.chat_id);
     await this.bot.api.editMessageText(
       Number(req.chat_id),
       req.message_id,
@@ -121,6 +316,7 @@ export class TgBot {
   }
 
   async react(req: ReactRequest): Promise<void> {
+    this.typing.stop(req.chat_id);
     await this.bot.api.setMessageReaction(
       Number(req.chat_id),
       req.message_id,
@@ -141,7 +337,19 @@ export class TgBot {
   }
 
   async start(): Promise<void> {
-    await this.bot.start({ allowed_updates: ["message", "edited_message"] });
+    await this.bot.api.setMyCommands([
+      { command: "ws", description: "Список воркспейсов / переключение" },
+      { command: "approvals", description: "Approvals через TG: статус / on / off" },
+      { command: "allowlist", description: "Правила авто-approve (tool allowlist)" },
+      { command: "allow", description: "Добавить allow-правило: /allow <tool> [substring]" },
+      { command: "deny", description: "Добавить deny-правило: /deny <tool> [substring]" },
+      { command: "yolo", description: "YOLO: разрешить Claude всё (on / off)" },
+    ]);
+    await this.bot.api.deleteWebhook({ drop_pending_updates: true });
+    await this.bot.start({
+      allowed_updates: ["message", "edited_message", "callback_query"],
+      drop_pending_updates: true,
+    });
   }
 
   async stop(): Promise<void> {

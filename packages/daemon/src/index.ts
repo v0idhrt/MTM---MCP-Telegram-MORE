@@ -69,7 +69,7 @@ const router = new InboundRouter({
 const toolAllow = new ToolAllowlistRepo(db);
 const approvalsRepo = new ApprovalsRepo(db);
 
-const bot = new TgBot({ botToken: env.botToken, router, messages });
+const bot = new TgBot({ botToken: env.botToken, router, messages, dispatcher: chatDispatcher });
 
 const approvals = new ApprovalsService({
   cfg,
@@ -146,7 +146,7 @@ const onToolCall = async (
 ): Promise<void> => {
   try {
     if (msg.type === "reply") {
-      const result = await bot.reply(msg.payload);
+      const result = await bot.reply(msg.payload, workspaceId);
       hub.sendToolResult(workspaceId, msg.request_id, true, result);
     } else if (msg.type === "edit_message") {
       await bot.edit(msg.payload);
