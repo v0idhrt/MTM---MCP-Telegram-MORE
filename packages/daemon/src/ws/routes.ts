@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { ServerWebSocket } from "bun";
+import { randomUUID } from "node:crypto";
 import type {
   DaemonToMcpMsg,
   McpToDaemonMsg,
@@ -9,6 +10,7 @@ import type { JwtService } from "../auth/jwt";
 import { WorkspacesRepo } from "../db/workspaces";
 import { StatusEventsRepo } from "../db/status-events";
 import { ToolEventsRepo } from "../db/tool-events";
+import { emitAutoStatus } from "../status-emit";
 import type { WsHub } from "./hub";
 
 export function recordStatusAsToolEvent(
@@ -38,6 +40,18 @@ export function recordStatusAsToolEvent(
     phase: payload.phase,
     detail: payload.detail,
   });
+}
+
+function summariseToolArgs(msg: McpToDaemonMsg): string | undefined {
+  if (msg.type === "reply") {
+    const text = msg.payload.text ?? "";
+    return `chat=${msg.payload.chat_id} text=${text.slice(0, 40)}${text.length > 40 ? "…" : ""}`;
+  }
+  if (msg.type === "edit_message") return `chat=${msg.payload.chat_id} id=${msg.payload.message_id}`;
+  if (msg.type === "react") return `chat=${msg.payload.chat_id} ${msg.payload.emoji}`;
+  if (msg.type === "download_attachment") return `file=${msg.payload.file_id}`;
+  if (msg.type === "screenshot") return msg.payload.monitor ? `monitor=${msg.payload.monitor}` : undefined;
+  return undefined;
 }
 
 export interface McpCtx {
@@ -133,7 +147,9 @@ export function wsHandlers(deps: WsDeps) {
         const record = st.insert(ctx.workspaceId, msg.payload);
         deps.hub.broadcastStatus(ctx.workspaceId, record);
         recordStatusAsToolEvent(teRepo, ctx.workspaceId, msg.payload);
-      } else if (
+        return;
+      }
+      if (
         msg.type === "reply" ||
         msg.type === "edit_message" ||
         msg.type === "react" ||
@@ -141,7 +157,34 @@ export function wsHandlers(deps: WsDeps) {
         msg.type === "screenshot" ||
         msg.type === "list_monitors"
       ) {
-        await deps.onToolCall(ctx.workspaceId, msg);
+        const correlationId = randomUUID();
+        const startedAt = Date.now();
+        emitAutoStatus(st, deps.hub, ctx.workspaceId, {
+          kind: "tool",
+          phase: "start",
+          title: msg.type,
+          detail: summariseToolArgs(msg),
+          correlation_id: correlationId,
+        });
+        try {
+          await deps.onToolCall(ctx.workspaceId, msg);
+          emitAutoStatus(st, deps.hub, ctx.workspaceId, {
+            kind: "tool",
+            phase: "done",
+            title: msg.type,
+            correlation_id: correlationId,
+            detail: `${Date.now() - startedAt}ms`,
+          });
+        } catch (e) {
+          emitAutoStatus(st, deps.hub, ctx.workspaceId, {
+            kind: "tool",
+            phase: "error",
+            title: msg.type,
+            correlation_id: correlationId,
+            detail: String(e instanceof Error ? e.message : e),
+          });
+          throw e;
+        }
       }
     },
 
