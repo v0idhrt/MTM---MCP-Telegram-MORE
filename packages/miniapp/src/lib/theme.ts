@@ -55,6 +55,9 @@ const DARK: ChatTheme = {
   scheme: "dark",
 };
 
+export const lightTheme: ChatTheme = LIGHT;
+export const darkTheme: ChatTheme = DARK;
+
 export function useAppTheme(): ChatTheme {
   const [theme, setTheme] = useState<ChatTheme>(() => readTheme());
   useEffect(() => {

@@ -8,6 +8,8 @@ import { useApprovals } from "./hooks/useApprovals";
 import { useChatTheme } from "./lib/theme";
 import { MessageFeed } from "./MessageFeed";
 import { LivePill } from "./LivePill";
+import { StickyStatusBar } from "./StickyStatusBar";
+import { useAgentState } from "./hooks/useAgentState";
 import { Composer } from "./Composer";
 import { AttachmentTile } from "./AttachmentTile";
 import { ApprovalCard } from "./ApprovalCard";
@@ -49,6 +51,7 @@ export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
   });
 
   const approvals = useApprovals(api, live);
+  const { snapshot: agentSnapshot } = useAgentState(api, live, current);
 
   const [pending, setPending] = useState<ChatAttachment[]>([]);
   const [progress, setProgress] = useState<Record<string, number>>({});
@@ -109,6 +112,7 @@ export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
           onChange={(id) => { setCurrent(id); api.setDefaultWorkspace(id); }}
         />
       </div>
+      <StickyStatusBar snapshot={agentSnapshot} theme={theme} />
       <LivePill event={livePillEvent} theme={theme} />
       {approvals.pending.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "6px 0" }}>
