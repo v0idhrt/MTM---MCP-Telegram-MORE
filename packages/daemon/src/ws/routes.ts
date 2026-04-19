@@ -3,11 +3,42 @@ import type { ServerWebSocket } from "bun";
 import type {
   DaemonToMcpMsg,
   McpToDaemonMsg,
+  StatusEventInput,
 } from "@mcp-tg/shared";
 import type { JwtService } from "../auth/jwt";
 import { WorkspacesRepo } from "../db/workspaces";
 import { StatusEventsRepo } from "../db/status-events";
+import { ToolEventsRepo } from "../db/tool-events";
 import type { WsHub } from "./hub";
+
+export function recordStatusAsToolEvent(
+  repo: ToolEventsRepo,
+  workspaceId: string,
+  payload: StatusEventInput,
+): void {
+  const toolTag = payload.tags?.find((t) => t.startsWith("tool:"));
+  if (!toolTag) return;
+  const toolName = toolTag.slice(5);
+  if (!toolName) return;
+  if (
+    payload.phase !== "start" &&
+    payload.phase !== "done" &&
+    payload.phase !== "error" &&
+    payload.phase !== "progress"
+  ) {
+    return;
+  }
+  repo.insert({
+    workspaceId,
+    correlationId: payload.correlation_id,
+    agent: payload.agent ?? "main",
+    parentAgent: payload.parent_agent,
+    toolName,
+    argsSummary: payload.title,
+    phase: payload.phase,
+    detail: payload.detail,
+  });
+}
 
 export interface McpCtx {
   kind: "mcp";
@@ -34,11 +65,13 @@ export interface WsDeps {
   hub: WsHub;
   jwt: JwtService;
   onToolCall: (workspaceId: string, msg: ToolCallMsg) => Promise<void>;
+  toolEvents?: ToolEventsRepo;
 }
 
 export function wsHandlers(deps: WsDeps) {
   const ws = new WorkspacesRepo(deps.db);
   const st = new StatusEventsRepo(deps.db);
+  const teRepo = deps.toolEvents ?? new ToolEventsRepo(deps.db);
 
   return {
     async upgrade(req: Request): Promise<{ ctx: WsCtx } | null> {
@@ -99,11 +132,14 @@ export function wsHandlers(deps: WsDeps) {
       if (msg.type === "status") {
         const record = st.insert(ctx.workspaceId, msg.payload);
         deps.hub.broadcastStatus(ctx.workspaceId, record);
+        recordStatusAsToolEvent(teRepo, ctx.workspaceId, msg.payload);
       } else if (
         msg.type === "reply" ||
         msg.type === "edit_message" ||
         msg.type === "react" ||
-        msg.type === "download_attachment"
+        msg.type === "download_attachment" ||
+        msg.type === "screenshot" ||
+        msg.type === "list_monitors"
       ) {
         await deps.onToolCall(ctx.workspaceId, msg);
       }
