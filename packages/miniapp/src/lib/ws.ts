@@ -26,6 +26,14 @@ export class LiveClient {
     };
   }
 
+  subscribeTools(agent: string): void {
+    this.ws?.send(JSON.stringify({ type: "subscribe_tools", agent }));
+  }
+
+  unsubscribeTools(agent: string): void {
+    this.ws?.send(JSON.stringify({ type: "unsubscribe_tools", agent }));
+  }
+
   close(): void {
     this.ws?.close();
   }

@@ -7,6 +7,8 @@ import type {
   ApprovalPrompt,
   StatusSummary,
   TaskSnapshot,
+  AgentSession,
+  ToolEvent,
 } from "@mcp-tg/shared";
 
 export class ApiClient {
@@ -73,6 +75,8 @@ declare module "./api" {
     fileUrl(fileId: string): string;
     statusSummary(workspaceId: string): Promise<StatusSummary>;
     getTasks(workspaceId: string): Promise<TaskSnapshot | null>;
+    getAgentSessions(workspaceId: string, active?: boolean): Promise<AgentSession[]>;
+    getToolEvents(workspaceId: string, agent: string, limit?: number, cursor?: string): Promise<{ events: ToolEvent[]; next_cursor: string | null }>;
   }
 }
 
@@ -163,4 +167,25 @@ ApiClient.prototype.getTasks = async function (workspaceId) {
   if (!r.ok) throw new Error(`tasks: ${r.status}`);
   const j = (await r.json()) as { snapshot: TaskSnapshot | null };
   return j.snapshot;
+};
+
+ApiClient.prototype.getAgentSessions = async function (workspaceId, active = true) {
+  const r = await fetch(
+    `${this.baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/agent-sessions?active=${active}`,
+    { headers: { authorization: `Bearer ${this.getToken() ?? ""}` } },
+  );
+  if (!r.ok) throw new Error(`agent-sessions: ${r.status}`);
+  const j = (await r.json()) as { sessions: AgentSession[] };
+  return j.sessions;
+};
+
+ApiClient.prototype.getToolEvents = async function (workspaceId, agent, limit = 50, cursor) {
+  const q = new URLSearchParams({ agent, limit: String(limit) });
+  if (cursor) q.set("cursor", cursor);
+  const r = await fetch(
+    `${this.baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/tool-events?${q}`,
+    { headers: { authorization: `Bearer ${this.getToken() ?? ""}` } },
+  );
+  if (!r.ok) throw new Error(`tool-events: ${r.status}`);
+  return (await r.json()) as { events: ToolEvent[]; next_cursor: string | null };
 };
