@@ -17,6 +17,8 @@ import { JwtService } from "../src/auth/jwt";
 import { ChatDispatcher } from "../src/chat/dispatcher";
 import { chatRoutes } from "../src/http/routes-chat";
 import { wsHandlers, type WsCtx } from "../src/ws/routes";
+import { toolEventsRoutes } from "../src/http/routes-tool-events";
+import { AgentSessionsRepo } from "../src/db/agent-sessions";
 
 test("E2E: inbound → router → hub → mcp receives", async () => {
   const db = new Database(":memory:");
@@ -180,4 +182,73 @@ test("E2E: miniapp /send round-trip — WS receives message.appended", async () 
     server.stop(true);
     db.close();
   }
+});
+
+test("sub-agent lifecycle: PreToolUse(Task) → child tool calls → SubagentStop updates agent_state", async () => {
+  const db = new Database(":memory:");
+  runMigrations(db);
+  new WorkspacesRepo(db).upsertOnConnect({
+    id: "ws", name: "w", projectPath: "/p", sessionToken: "t",
+  });
+  const hub = new WsHub();
+  const jwt = new JwtService("jwt-secret-32-bytes-aaaaaaaaaaaaaaaa");
+  const app = new Hono();
+  app.route("/api", toolEventsRoutes({
+    db, jwt, hub, hookToken: "secret",
+    tools: new ToolEventsRepo(db),
+    sessions: new AgentSessionsRepo(db),
+    statusEvents: new StatusEventsRepo(db),
+  }));
+
+  const received: DaemonToMiniMsg[] = [];
+  hub.addMiniappSubscriber("ws", (m) => received.push(m));
+
+  async function hook(body: Record<string, unknown>) {
+    return app.request("/api/hook/tool-events", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-mcp-tg-hook-token": "secret" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  // main issues Task
+  await hook({
+    event: "PreToolUse", workspace_slug: "ws", session_id: "main",
+    tool_name: "Task", tool_use_id: "t1",
+    tool_input: { subagent_type: "debugger", description: "find bug" },
+  });
+  // child PreToolUse
+  await hook({
+    event: "PreToolUse", workspace_slug: "ws", session_id: "child",
+    parent_session_id: "main", agent_label: "debugger",
+    tool_name: "Bash", tool_use_id: "c1", tool_input: { command: "pytest" },
+  });
+  // child PostToolUse
+  await hook({
+    event: "PostToolUse", workspace_slug: "ws", session_id: "child",
+    parent_session_id: "main", agent_label: "debugger",
+    tool_name: "Bash", tool_use_id: "c1",
+    tool_input: { command: "pytest" }, tool_response: { output: "pass" },
+    duration_ms: 1200,
+  });
+  // SubagentStop
+  await hook({
+    event: "SubagentStop", workspace_slug: "ws", session_id: "child",
+    stop_reason: "success", total_tool_calls: 1,
+  });
+
+  // Final agent_state should NOT contain the child session (it finished)
+  const states = received.filter((m) => m.type === "agent_state");
+  expect(states.length).toBeGreaterThan(0);
+  const last = states[states.length - 1] as any;
+  expect(last.snapshot.active_sessions.some((s: any) => s.agent === "child")).toBe(false);
+
+  // DB-level: child session is finished.
+  const childSession = new AgentSessionsRepo(db).getBySessionId("ws", "child");
+  expect(childSession?.finished_at).toBeGreaterThan(0);
+  expect(childSession?.stop_reason).toBe("success");
+
+  // tool_events count: main/Task start + child/Bash start + child/Bash done = 3
+  const events = db.query("SELECT * FROM tool_events ORDER BY id").all() as any[];
+  expect(events.length).toBe(3);
 });
