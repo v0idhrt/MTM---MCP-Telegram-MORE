@@ -2,14 +2,14 @@ import { describe, expect, it, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { runMigrations } from "../src/db/migrations";
 
-test("runMigrations applies all migrations and bumps schema_version to 4", () => {
+test("runMigrations applies all migrations and bumps schema_version to 5", () => {
   const db = new Database(":memory:");
   runMigrations(db);
 
   const version = db
     .query<{ value: string }, []>("SELECT value FROM config WHERE key = 'schema_version'")
     .get();
-  expect(version?.value).toBe("4");
+  expect(version?.value).toBe("5");
 
   const tables = db
     .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
@@ -23,6 +23,14 @@ test("runMigrations applies all migrations and bumps schema_version to 4", () =>
   expect(tables).toContain("tool_allowlist");
   expect(tables).toContain("approvals");
   expect(tables).toContain("tasks_snapshot");
+  expect(tables).toContain("agent_sessions");
+
+  const cols = db
+    .query<{ name: string }, []>("PRAGMA table_info(tool_events)")
+    .all()
+    .map((r) => r.name);
+  expect(cols).toContain("agent_label");
+  expect(cols).toContain("is_important");
 });
 
 test("runMigrations is idempotent", () => {
@@ -32,7 +40,7 @@ test("runMigrations is idempotent", () => {
   const version = db
     .query<{ value: string }, []>("SELECT value FROM config WHERE key = 'schema_version'")
     .get();
-  expect(version?.value).toBe("4");
+  expect(version?.value).toBe("5");
 });
 
 describe("003_chat migration", () => {
@@ -43,7 +51,7 @@ describe("003_chat migration", () => {
     const ver = db.query<{ value: string }, []>(
       "SELECT value FROM config WHERE key='schema_version'",
     ).get();
-    expect(ver?.value).toBe("4");
+    expect(ver?.value).toBe("5");
 
     const cols = db.query<{ name: string }, []>(
       "PRAGMA table_info(messages)",
