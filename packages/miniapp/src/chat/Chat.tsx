@@ -53,7 +53,7 @@ export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
   const [pending, setPending] = useState<ChatAttachment[]>([]);
   const [progress, setProgress] = useState<Record<string, number>>({});
 
-  const onPickFiles = async (files: FileList) => {
+  const onPickFiles = async (files: FileList): Promise<void> => {
     for (const f of Array.from(files)) {
       try {
         const meta = await api.uploadFile(f, (loaded, total) => {
@@ -82,68 +82,139 @@ export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
     return m;
   }, [history.items, failedMap]);
 
+  const isEmpty = history.items.length === 0 && approvals.pending.length === 0;
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: theme.bg, color: theme.text }}>
-      <div style={{ padding: "8px 12px", borderBottom: `1px solid ${theme.border}` }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        flex: 1,
+        minHeight: 0,
+        background: theme.bg,
+        color: theme.text,
+      }}
+    >
+      <div
+        style={{
+          padding: "10px 12px",
+          background: theme.bg,
+          borderBottom: `1px solid ${theme.border}`,
+        }}
+      >
         <WorkspaceSelector
+          theme={theme}
           workspaces={workspaces}
           current={current}
           onChange={(id) => { setCurrent(id); api.setDefaultWorkspace(id); }}
         />
       </div>
       <LivePill event={livePillEvent} theme={theme} />
-      {approvals.pending.map((p) => (
-        <ApprovalCard
-          key={p.id}
-          prompt={p}
+      {approvals.pending.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "6px 0" }}>
+          {approvals.pending.map((p) => (
+            <ApprovalCard
+              key={p.id}
+              prompt={p}
+              theme={theme}
+              onAllow={() => void approvals.decide(p.id, "allow")}
+              onDeny={() => void approvals.decide(p.id, "deny")}
+            />
+          ))}
+        </div>
+      )}
+      {isEmpty ? (
+        <EmptyState theme={theme} hasWorkspace={!!current} />
+      ) : (
+        <MessageFeed
+          items={history.items}
           theme={theme}
-          onAllow={() => void approvals.decide(p.id, "allow")}
-          onDeny={() => void approvals.decide(p.id, "deny")}
+          onLoadMore={history.hasMore ? () => void history.loadMore() : undefined}
+          failed={failedMap}
+          optimistic={optimisticMap}
+          onRetry={send.retry}
+          onDiscard={send.discard}
         />
-      ))}
-      <MessageFeed
-        items={history.items}
-        theme={theme}
-        onLoadMore={history.hasMore ? () => void history.loadMore() : undefined}
-        failed={failedMap}
-        optimistic={optimisticMap}
-        onRetry={send.retry}
-        onDiscard={send.discard}
-      />
+      )}
       <Composer
         theme={theme}
         draftKey={`draft:${current ?? "_"}`}
         onSend={send.send}
+        onPickFiles={onPickFiles}
         pendingAttachments={pending}
         onClearAttachments={() => { setPending([]); setProgress({}); }}
-        slot={
-          <>
-            {pending.length > 0 && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                {pending.map((a) => (
-                  <AttachmentTile
-                    key={a.file_id}
-                    att={a}
-                    theme={theme}
-                    fileUrl={(id) => api.fileUrl(id)}
-                    progress={progress[a.name ?? a.file_id]}
-                    onRemove={() => setPending((prev) => prev.filter((x) => x.file_id !== a.file_id))}
-                  />
-                ))}
-              </div>
-            )}
-            <label style={{ alignSelf: "flex-start", color: theme.textMuted, fontSize: 18, cursor: "pointer" }}>
-              ＋
-              <input
-                type="file"
-                multiple
-                style={{ display: "none" }}
-                onChange={(e) => { if (e.target.files) void onPickFiles(e.target.files); e.target.value = ""; }}
-              />
-            </label>
-          </>
+        attachmentsSlot={
+          pending.length > 0 ? (
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+                padding: "4px 0",
+              }}
+            >
+              {pending.map((a) => (
+                <AttachmentTile
+                  key={a.file_id}
+                  att={a}
+                  theme={theme}
+                  fileUrl={(id) => api.fileUrl(id)}
+                  progress={progress[a.name ?? a.file_id]}
+                  onRemove={() => setPending((prev) => prev.filter((x) => x.file_id !== a.file_id))}
+                />
+              ))}
+            </div>
+          ) : null
         }
       />
+    </div>
+  );
+}
+
+function EmptyState({ theme, hasWorkspace }: { theme: ReturnType<typeof useChatTheme>; hasWorkspace: boolean }) {
+  return (
+    <div
+      style={{
+        flex: 1,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 10,
+        padding: 24,
+        color: theme.textMuted,
+        textAlign: "center",
+      }}
+    >
+      <div
+        style={{
+          width: 56,
+          height: 56,
+          borderRadius: "50%",
+          background: theme.bg2,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden>
+          <path
+            d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+      <div style={{ fontSize: 14, color: theme.text, fontWeight: 500 }}>
+        {hasWorkspace ? "Чат пуст" : "Нет активного workspace"}
+      </div>
+      <div style={{ fontSize: 12, maxWidth: 260, lineHeight: 1.45 }}>
+        {hasWorkspace
+          ? "Напиши Claude или дождись событий из активной сессии."
+          : "Запусти Claude с подключенным каналом — он появится в селекторе."}
+      </div>
     </div>
   );
 }

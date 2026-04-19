@@ -3,9 +3,10 @@ import { render } from "@testing-library/react";
 import { MessageBubble } from "./MessageBubble";
 
 const theme = {
-  bg: "#fff", bg2: "#eee", text: "#000", textMuted: "#888",
+  bg: "#fff", bg2: "#eee", bg3: "#ddd", text: "#000", textMuted: "#888",
   bubbleUser: "#007aff", bubbleUserText: "#fff", bubbleClaude: "#f1f1f3",
-  border: "#ddd", accent: "#007aff", accentText: "#fff", scheme: "light" as const,
+  border: "#ddd", accent: "#007aff", accentText: "#fff",
+  link: "#0a66c2", danger: "#e5484d", success: "#22c55e", scheme: "light" as const,
 };
 
 describe("MessageBubble", () => {
