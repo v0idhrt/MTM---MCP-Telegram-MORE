@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import type { StatusEventRecord, WorkspaceSummary } from "@mcp-tg/shared";
+import type { ChatAttachment, StatusEventRecord, WorkspaceSummary } from "@mcp-tg/shared";
 import type { ApiClient } from "../lib/api";
 import type { LiveClient } from "../lib/ws";
 import { useChatHistory } from "./hooks/useChatHistory";
@@ -8,6 +8,7 @@ import { useChatTheme } from "./lib/theme";
 import { MessageFeed } from "./MessageFeed";
 import { LivePill } from "./LivePill";
 import { Composer } from "./Composer";
+import { AttachmentTile } from "./AttachmentTile";
 import { WorkspaceSelector } from "../ui/WorkspaceSelector";
 
 export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
@@ -44,6 +45,22 @@ export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
     replaceOptimistic: history.replaceOptimistic,
     removeOptimistic: history.removeOptimistic,
   });
+
+  const [pending, setPending] = useState<ChatAttachment[]>([]);
+  const [progress, setProgress] = useState<Record<string, number>>({});
+
+  const onPickFiles = async (files: FileList) => {
+    for (const f of Array.from(files)) {
+      try {
+        const meta = await api.uploadFile(f, (loaded, total) => {
+          setProgress((p) => ({ ...p, [f.name]: loaded / total }));
+        });
+        setPending((prev) => [...prev, meta]);
+      } catch (e) {
+        alert(`upload failed: ${String(e)}`);
+      }
+    }
+  };
 
   const failedMap = useMemo(() => {
     const m = new Map<string, "failed">();
@@ -84,6 +101,35 @@ export function Chat({ api, live }: { api: ApiClient; live: LiveClient }) {
         theme={theme}
         draftKey={`draft:${current ?? "_"}`}
         onSend={send.send}
+        pendingAttachments={pending}
+        onClearAttachments={() => { setPending([]); setProgress({}); }}
+        slot={
+          <>
+            {pending.length > 0 && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                {pending.map((a) => (
+                  <AttachmentTile
+                    key={a.file_id}
+                    att={a}
+                    theme={theme}
+                    fileUrl={(id) => api.fileUrl(id)}
+                    progress={progress[a.name ?? a.file_id]}
+                    onRemove={() => setPending((prev) => prev.filter((x) => x.file_id !== a.file_id))}
+                  />
+                ))}
+              </div>
+            )}
+            <label style={{ alignSelf: "flex-start", color: theme.textMuted, fontSize: 18, cursor: "pointer" }}>
+              ＋
+              <input
+                type="file"
+                multiple
+                style={{ display: "none" }}
+                onChange={(e) => { if (e.target.files) void onPickFiles(e.target.files); e.target.value = ""; }}
+              />
+            </label>
+          </>
+        }
       />
     </div>
   );

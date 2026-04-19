@@ -1,5 +1,6 @@
 import type { ChatMessage } from "@mcp-tg/shared";
 import { AgentPill } from "./AgentPill";
+import { AttachmentTile } from "./AttachmentTile";
 import type { ChatTheme } from "./lib/theme";
 
 export interface MessageBubbleProps {
@@ -31,6 +32,13 @@ export function MessageBubble({ msg, theme, status, onRetry, onDiscard }: Messag
         <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 13, lineHeight: 1.4 }}>
           {msg.text}
         </div>
+        {msg.attachments.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
+            {msg.attachments.map((a) => (
+              <AttachmentTile key={a.file_id} att={a} theme={theme} fileUrl={(id) => `/api/files/${id}`} />
+            ))}
+          </div>
+        )}
         <div style={{ fontSize: 10, marginTop: 2, opacity: 0.7, textAlign: isUser ? "right" : "left" }}>
           {fmtTime(msg.ts)}{status === "sending" ? " · ⏳" : ""}{status === "failed" ? " · ⚠️ failed" : ""}
         </div>
