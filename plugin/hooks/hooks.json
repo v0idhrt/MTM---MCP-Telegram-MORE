@@ -1,5 +1,5 @@
 {
-  "description": "mcp-telegram PreToolUse permission approvals via Telegram",
+  "description": "mcp-telegram hooks: PreToolUse approvals + TodoWrite sync + tool-event visibility",
   "hooks": {
     "PreToolUse": [
       {
@@ -9,6 +9,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/pre-tool-use-hook.mjs\"",
             "timeout": 360
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-events-hook.mjs\"",
+            "timeout": 5
           }
         ]
       }
@@ -20,6 +25,28 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/post-tool-use-tasks-hook.mjs\""
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-events-hook.mjs\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-events-hook.mjs\"",
+            "timeout": 5
           }
         ]
       }
