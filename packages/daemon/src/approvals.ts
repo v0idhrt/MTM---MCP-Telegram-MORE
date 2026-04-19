@@ -5,8 +5,10 @@ import type { ApprovalsRepo } from "./db/approvals";
 import type { ConfigRepo } from "./db/config";
 import type { Decision, ToolAllowlistRepo } from "./db/tool-allowlist";
 import type { WorkspacesRepo } from "./db/workspaces";
+import type { StatusEventsRepo } from "./db/status-events";
 import type { WsHub } from "./ws/hub";
 import type { ApprovalPrompt } from "@mcp-tg/shared";
+import { emitAutoStatus } from "./status-emit";
 
 export interface ApprovalRequest {
   tool_name: string;
@@ -39,12 +41,31 @@ export interface ApprovalsDeps {
   api: Api;
   approvalChatId: () => string | null;
   hub: WsHub;
+  statusEvents?: StatusEventsRepo;
 }
 
 export class ApprovalsService {
   private pending = new Map<string, PendingState>();
 
   constructor(private deps: ApprovalsDeps) {}
+
+  private emitApproval(
+    id: string,
+    phase: "start" | "done" | "error",
+    title: string,
+    detail?: string,
+  ): void {
+    if (!this.deps.statusEvents) return;
+    const wsId = this.deps.cfg.get("default_workspace");
+    if (!wsId) return;
+    emitAutoStatus(this.deps.statusEvents, this.deps.hub, wsId, {
+      kind: "approval",
+      phase,
+      title,
+      detail,
+      correlation_id: id,
+    });
+  }
 
   enabled(): boolean {
     return this.deps.cfg.get("tg_approvals_enabled") === "true";
@@ -99,6 +120,7 @@ export class ApprovalsService {
       session_id: req.session_id ?? null,
       created_at: Date.now(),
     });
+    this.emitApproval(id, "start", req.tool_name, req.cwd ?? undefined);
 
     const mode = this.previewMode();
     const inputStr = typeof req.tool_input === "string" ? req.tool_input : safeJson(req.tool_input);
@@ -151,6 +173,7 @@ export class ApprovalsService {
         decision: "timeout",
         via: "timeout",
       });
+      this.emitApproval(id, "error", "timeout");
       return { decision: "timeout", via: "timeout" };
     }
     await this.editFinal(
@@ -158,6 +181,11 @@ export class ApprovalsService {
       msg.message_id,
       preview,
       decision === "allow" ? "✅ Allowed" : "❌ Denied",
+    );
+    this.emitApproval(
+      id,
+      decision === "allow" ? "done" : "error",
+      decision === "allow" ? "approved" : "denied",
     );
     return { decision, via: "telegram" };
   }

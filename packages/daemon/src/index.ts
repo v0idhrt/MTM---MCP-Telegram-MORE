@@ -21,6 +21,7 @@ import { makeTunnel } from "./tunnel/factory";
 import { captureScreenshot, listMonitors } from "./screenshot";
 import { ToolAllowlistRepo } from "./db/tool-allowlist";
 import { ApprovalsRepo } from "./db/approvals";
+import { StatusEventsRepo } from "./db/status-events";
 import { ApprovalsService } from "./approvals";
 import { setMiniAppUrl } from "./bot/miniapp-registration";
 import { runRetention } from "./retention";
@@ -91,6 +92,7 @@ const approvals = new ApprovalsService({
     return owner ? String(owner.tg_user_id) : null;
   },
   hub,
+  statusEvents: new StatusEventsRepo(db),
 });
 bot.registerApprovals(approvals, toolAllow);
 
