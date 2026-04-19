@@ -5,6 +5,7 @@ import type {
   ChatPage,
   ChatAttachment,
   ApprovalPrompt,
+  StatusSummary,
 } from "@mcp-tg/shared";
 
 export class ApiClient {
@@ -69,6 +70,7 @@ declare module "./api" {
     pendingApprovals(): Promise<ApprovalPrompt[]>;
     decideApproval(id: string, decision: "allow" | "deny"): Promise<void>;
     fileUrl(fileId: string): string;
+    statusSummary(workspaceId: string): Promise<StatusSummary>;
   }
 }
 
@@ -141,4 +143,13 @@ ApiClient.prototype.decideApproval = async function (id, decision) {
 
 ApiClient.prototype.fileUrl = function (fileId) {
   return `${this.baseUrl}/api/files/${fileId}?token=${encodeURIComponent(this.getToken() ?? "")}`;
+};
+
+ApiClient.prototype.statusSummary = async function (workspaceId) {
+  const r = await fetch(
+    `${this.baseUrl}/api/workspaces/${workspaceId}/status/summary`,
+    { headers: { authorization: `Bearer ${this.getToken() ?? ""}` } },
+  );
+  if (!r.ok) throw new Error(`summary: ${r.status}`);
+  return (await r.json()) as StatusSummary;
 };
