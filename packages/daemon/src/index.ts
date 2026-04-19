@@ -106,6 +106,11 @@ const httpApp = buildHttpApp({
   adminToken,
   approvals,
   toolAllow,
+  miniApprovals: {
+    jwt,
+    decide: (id, dec) => approvals.decideExternal(id, dec),
+    listPending: () => approvals.listPending(),
+  },
   dispatcher: chatDispatcher,
   sendToWorkspace: (id, payload) => router.dispatch(id, payload),
   uploads,

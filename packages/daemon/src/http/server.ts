@@ -9,6 +9,7 @@ import { authRoutes } from "./routes-auth";
 import { workspacesRoutes } from "./routes-workspaces";
 import { adminRoutes } from "./routes-admin";
 import { approvalsRoutes } from "./routes-approvals";
+import { miniApprovalsRoutes } from "./routes-approvals-mini";
 import { chatRoutes } from "./routes-chat";
 import { uploadsRoutes } from "./routes-uploads";
 import { filesRoutes } from "./routes-files";
@@ -30,6 +31,7 @@ export interface HttpAppDeps {
   adminToken: string;
   approvals?: ApprovalsService;
   toolAllow?: ToolAllowlistRepo;
+  miniApprovals?: import("./routes-approvals-mini").MiniApprovalsDeps;
   dispatcher: ChatDispatcher;
   sendToWorkspace: (
     workspaceId: string,
@@ -71,6 +73,7 @@ export function buildHttpApp(deps: HttpAppDeps): Hono {
       }),
     );
   }
+  if (deps.miniApprovals) app.route("/api", miniApprovalsRoutes(deps.miniApprovals));
   app.get("/health", (c) => c.json({ ok: true }));
   app.get("/*", serveStatic({ root: deps.miniappDir }));
   return app;

@@ -204,6 +204,30 @@ export class ApprovalsService {
     await answer(decision === "allow" ? "Allowed" : "Denied");
   }
 
+  decideExternal(id: string, decision: "allow" | "deny"): boolean {
+    const pend = this.pending.get(id);
+    if (!pend) return false;
+    clearTimeout(pend.timer);
+    this.pending.delete(id);
+    this.deps.approvals.resolve(id, decision);
+    pend.resolve(decision);
+    this.deps.hub.broadcastApproval(null, {
+      type: "approval.resolved",
+      workspace_id: null,
+      id,
+      decision,
+      via: "miniapp",
+    });
+    return true;
+  }
+
+  listPending(): { id: string; tool_name: string }[] {
+    return Array.from(this.pending.keys()).map((id) => {
+      const row = this.deps.approvals.get(id);
+      return { id, tool_name: row?.tool_name ?? "?" };
+    });
+  }
+
   private async togglePreview(
     id: string,
     to: "full" | "compact",
