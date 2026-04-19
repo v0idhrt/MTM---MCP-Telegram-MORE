@@ -15,9 +15,11 @@ import { uploadsRoutes } from "./routes-uploads";
 import { filesRoutes } from "./routes-files";
 import { statusSummaryRoutes } from "./routes-status-summary";
 import { tasksRoutes } from "./routes-tasks";
+import { toolEventsRoutes } from "./routes-tool-events";
 import { MessagesRepo } from "../db/messages";
 import { ToolEventsRepo } from "../db/tool-events";
 import { StatusEventsRepo } from "../db/status-events";
+import { AgentSessionsRepo } from "../db/agent-sessions";
 import type { TasksRepo } from "../db/tasks";
 import type { WsHub } from "../ws/hub";
 import type { ChatDispatcher } from "../chat/dispatcher";
@@ -60,6 +62,18 @@ export function buildHttpApp(deps: HttpAppDeps): Hono {
       tasks: deps.tasks,
       hub: deps.hub,
       hookToken: deps.hookToken,
+      statusEvents: new StatusEventsRepo(deps.db),
+    }),
+  );
+  app.route(
+    "/api",
+    toolEventsRoutes({
+      db: deps.db,
+      jwt: deps.jwt,
+      hub: deps.hub,
+      hookToken: deps.hookToken,
+      tools: new ToolEventsRepo(deps.db),
+      sessions: new AgentSessionsRepo(deps.db),
       statusEvents: new StatusEventsRepo(deps.db),
     }),
   );

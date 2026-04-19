@@ -118,4 +118,8 @@ export class WsHub {
     }
     for (const set of this.mini.values()) for (const s of set) s(event as DaemonToMiniMsg);
   }
+
+  // Stubs — real implementation in Task 9
+  broadcastToolEvent(_workspaceId: string, _event: unknown): void {}
+  broadcastAgentState(_workspaceId: string, _snapshot: unknown): void {}
 }
